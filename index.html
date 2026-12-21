@@ -105,6 +105,9 @@
     .formation-guide-legend span { display: inline-flex; align-items: center; gap: 4px; }
     .formation-guide-legend i { display: inline-block; font-style: normal; font-weight: 800; font-size: 17px; line-height: 1; }
     .formation-guide-details .formation-help-section { margin-top: 0; }
+    .quarter-records-scroll th:first-child, .quarter-records-scroll td:first-child { position: sticky; left: 0; z-index: 1; background: #0f172a; box-shadow: 4px 0 8px #02061766; }
+    .quarter-records-scroll th, .quarter-records-scroll td { padding: 9px 10px; border-bottom: 1px solid #334155; }
+    .quarter-records-scroll th { background: #1e293b; color: #cbd5e1; }
     @media (min-width: 740px) {
       .formation-guide-grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 20px; }
     }
@@ -222,11 +225,19 @@
       <button id="navAttendanceBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">출석 현황</button>
       <button id="navMatchesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">경기/전적 &amp; 공격포인트</button>
       <button id="navPlayerRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">선수별 기록</button>
+      <button id="navQuarterRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">쿼터별 출전</button>
     </nav>
   </header>
 
   <!-- 메인 컨테이너 -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+      <div class="flex items-center gap-2">
+        <label for="seasonSelect" class="text-xs font-extrabold text-slate-300">시즌 조회</label>
+        <select id="seasonSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-emerald-300"></select>
+      </div>
+      <span class="text-[10px] text-slate-400">기록 조회 기준 · 오늘 경기 운영에는 영향 없음</span>
+    </div>
 
     <!-- 1. 전술판 & 라인업 탭 -->
     <div id="tacticsView" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -245,6 +256,12 @@
           </select>
           <span class="text-[10px] text-slate-400">선택 사항 · 나중에 경기 연결 가능</span>
         </div>
+        <details id="nextQuarterPreview" class="bg-slate-900 border border-slate-700 rounded-2xl p-3">
+          <summary class="cursor-pointer text-sm font-bold text-emerald-300">
+            <span id="nextQuarterPreviewTitle">다음 쿼터 선발 미리보기</span>
+          </summary>
+          <div id="nextQuarterPreviewContent" class="mt-3"></div>
+        </details>
         <div id="pitchContainer" class="pitch-bg relative w-full aspect-[4/5] max-h-[680px] rounded-3xl border-2 border-emerald-700/60 overflow-hidden shadow-2xl">
           <div class="absolute inset-4 border-2 border-white/25 rounded-xl pointer-events-none"></div>
           <div class="absolute left-4 right-4 top-1/2 border-t-2 border-white/25 pointer-events-none"></div>
@@ -313,7 +330,7 @@
           <div id="matchesListContainer" class="space-y-2"></div>
         </section>
         <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-          <h2 class="text-sm font-extrabold text-white">누적 공격포인트 랭킹 (G+A)</h2>
+          <h2 class="text-sm font-extrabold text-white">시즌 공격포인트 랭킹 (G+A)</h2>
           <div id="leaderboardContainer" class="space-y-2"></div>
         </section>
       </div>
@@ -333,15 +350,28 @@
         <div id="playerPositionSummary"></div>
       </section>
       <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-white">경기일 · 경기별 기록</h3>
-          <div class="flex items-center gap-2">
-            <label for="playerRecordYear" class="text-xs text-slate-400">기간</label>
-            <select id="playerRecordYear" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"><option value="">전체</option></select>
-          </div>
-        </div>
+        <h3 class="text-sm font-extrabold text-white">경기일 · 경기별 기록</h3>
         <div id="playerRecordHistory" class="space-y-2"></div>
         <p class="text-[11px] text-slate-400 leading-relaxed">출전은 쿼터 확정 기록 기준입니다. 과거 출석이나 공격포인트만 남은 경기에는 실제 포지션을 추정하지 않습니다.</p>
+      </section>
+    </div>
+    <!-- 5. 날짜별 쿼터 출전 현황 (확정 기록만) -->
+    <div id="quarterRecordsView" class="hidden space-y-4">
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-white">쿼터별 출전 현황</h2>
+          <label class="flex items-center gap-2 text-xs text-slate-300">경기일
+            <select id="quarterRecordsDate" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white"></select>
+          </label>
+        </div>
+        <div id="quarterRecordsSummary" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
+          <span class="text-emerald-300">■ 포지션: 확정 출전</span><span class="text-amber-300">■ 출석 전</span><span>— 미출전</span><span>?: 출석 시점 미기록</span>
+        </div>
+        <div class="quarter-records-scroll overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-xs text-left border-collapse whitespace-nowrap"><thead id="quarterRecordsHead"></thead><tbody id="quarterRecordsBody"></tbody></table>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">출석 시점은 최초 출석 체크 당시의 시각·쿼터·순번입니다. 출석 전은 해당 쿼터 확정 시각보다 늦게 체크한 경우입니다. 확정 시 배치되지 않은 선수는 미출전이며, 기존 미기록 쿼터나 시간은 추정하지 않습니다.</p>
       </section>
     </div>
   </main>
@@ -741,7 +771,8 @@
     let syncedAttendance = new Map();
     let syncedAppearances = new Map();
     const appearanceFingerprint = row => JSON.stringify([row.confirmationId, row.playerId, row.matchDate, row.matchId || null, row.quarter, row.formation, row.position, row.slotId, row.confirmedAt]);
-    const attendanceFingerprint = row => JSON.stringify([row.matchDate, row.playerId, !!row.status]);
+    const attendanceFingerprint = row => JSON.stringify([row.matchDate, row.playerId, !!row.status,
+      row.checkedInAt || null, row.checkInQuarter ?? null, row.checkInOrder ?? null]);
 
     let supabaseClient = null;
     let isSupabaseConnected = false;
@@ -760,6 +791,8 @@
     let timerInterval = null;
 
     const getTodayISO = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+    let activeSeasonYear = getTodayISO().slice(0, 4);
+    let activeQuarterRecordsDate = getTodayISO();
     const getPlayerById = id => state.players.find(p => p.id === id);
     const getCurrentGkId = () => state.lineup['GK'] || null;
 
@@ -827,7 +860,9 @@
       syncedAppearances.clear();
       activeRecordPlayerId = null;
       selectedAppearanceMatchId = null;
-      document.getElementById('playerRecordYear').value = '';
+      activeSeasonYear = getTodayISO().slice(0,4);
+      activeQuarterRecordsDate = getTodayISO();
+      document.getElementById('attendanceDateInput').value = getTodayISO();
       swapSlotId = null;
       activeEventMatchId = null;
       showAuthGate();
@@ -888,12 +923,12 @@
 
     // 읽기 전용. 원격 데이터가 비어 있어도 로컬 데이터를 자동 등록하지 않는다.
     async function pullAllFromSupabase(epoch = authEpoch) {
-      const readRows = async table => {
+      const readRows = async (table, columns = '*') => {
         const rows = [];
         const pageSize = 500;
         for (let offset = 0; ; ) {
           if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
-          const { data, error, count } = await supabaseClient.from(table).select('*', { count: 'exact' }).order('id').range(offset, offset + pageSize - 1);
+          const { data, error, count } = await supabaseClient.from(table).select(columns, { count: 'exact' }).order('id').range(offset, offset + pageSize - 1);
           if (error) throw error;
           if (!data || data.length === 0) break;
           rows.push(...data);
@@ -905,7 +940,12 @@
       const [pRes, msRes, attRes, mRes, evRes, appRes] = await Promise.all([
         readRows('clema_players'),
         supabaseClient.from('clema_match_state').select('id,formation,quarter,lineup,selected_ids,previous_gk_id,rotation_queue').eq('id', 1).maybeSingle(),
-        readRows('clema_attendance_logs'),
+        readRows('clema_attendance_logs', 'id,match_date,player_id,status,checked_in_at,check_in_quarter,check_in_order').catch(err => {
+          if (['42703','PGRST204'].includes(err.code)) {
+            throw new Error('Supabase SQL Editor에서 attendance_checkin_migration.sql을 먼저 실행하세요.');
+          }
+          throw err;
+        }),
         readRows('clema_matches'),
         readRows('clema_match_events'),
         readRows('clema_player_appearances').catch(err => {
@@ -938,7 +978,8 @@
         remote.rotationQueue = msRes.data.rotation_queue;
       }
       remote.attendanceLogs = (attRes.data || []).map(r => ({
-        id: r.id, matchDate: r.match_date, playerId: r.player_id, status: !!r.status
+        id: r.id, matchDate: r.match_date, playerId: r.player_id, status: !!r.status,
+        checkedInAt: r.checked_in_at || null, checkInQuarter: r.check_in_quarter ?? null, checkInOrder: r.check_in_order ?? null
       }));
       remote.matches = (mRes.data || []).map(r => ({
         id: r.id, matchDate: r.match_date, opponent: r.opponent,
@@ -1078,7 +1119,8 @@
       const changedAttendance = snapshot.attendanceLogs.filter(l =>
         syncedAttendance.get(l.id) !== attendanceFingerprint(l));
       await upsert('clema_attendance_logs', changedAttendance.map(l => ({
-        id: l.id, match_date: l.matchDate, player_id: l.playerId, status: !!l.status
+        id: l.id, match_date: l.matchDate, player_id: l.playerId, status: !!l.status,
+        checked_in_at: l.checkedInAt || null, check_in_quarter: l.checkInQuarter ?? null, check_in_order: l.checkInOrder ?? null
       })));
       ensureSession();
       changedAttendance.forEach(l => syncedAttendance.set(l.id, attendanceFingerprint(l)));
@@ -1255,9 +1297,28 @@
     }
 
     function setAttendanceForDate(playerId, matchDate, status) {
-      const existing = state.attendanceLogs.find(l => l.matchDate === matchDate && l.playerId === playerId);
+      let existing = state.attendanceLogs.find(l => l.matchDate === matchDate && l.playerId === playerId);
       if (existing) existing.status = status;
-      else state.attendanceLogs.push({ id: `${matchDate}_${playerId}`, matchDate, playerId, status });
+      else {
+        existing = { id: `${matchDate}_${playerId}`, matchDate, playerId, status,
+          checkedInAt: null, checkInQuarter: null, checkInOrder: null };
+        state.attendanceLogs.push(existing);
+      }
+      return existing;
+    }
+
+    function checkInPlayer(player, now = new Date()) {
+      if (!player || player.present) return;
+      const order = getNextArrivalOrder();
+      player.present = true;
+      player.arrivalOrder = order;
+      const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(now);
+      const log = setAttendanceForDate(player.id, today, true);
+      if (!log.checkedInAt) {
+        log.checkedInAt = now.toISOString();
+        log.checkInQuarter = state.quarter;
+        log.checkInOrder = order;
+      }
     }
 
     async function deleteAttendanceDate(matchDate) {
@@ -1327,11 +1388,11 @@
 
     // 이전 쿼터 GK와 현재 지정 GK는 기존 우선권을 유지한다.
     // 0회 출전자는 출석 순서로 우선 선발하고, 1회 이상은 누적 횟수를 비교하지 않는다.
-    function selectRotationIds() {
-      const queue = normalizeRotationQueue();
-      const byId = new Map(state.players.map(p => [p.id, p]));
+    function selectRotationIds(target = state) {
+      const queue = normalizeRotationQueue(target);
+      const byId = new Map(target.players.map(p => [p.id, p]));
       const eligible = new Set(queue);
-      const gkPriority = [...new Set([state.previousGkId, getCurrentGkId()])]
+      const gkPriority = [...new Set([target.previousGkId, target.lineup['GK'] || null])]
         .filter(id => eligible.has(id));
       const reserved = new Set(gkPriority);
       const remaining = queue.filter(id => !reserved.has(id));
@@ -1342,10 +1403,19 @@
     }
 
     // 쿼터 확정 시에만 실제 출전자를 기존 상대 순서대로 맨 뒤로 보낸다.
-    function advanceRotationQueue(playedIds) {
-      const queue = normalizeRotationQueue();
+    function advanceRotationQueue(playedIds, target = state) {
+      const queue = normalizeRotationQueue(target);
       const played = new Set(playedIds);
-      state.rotationQueue = [...queue.filter(id => !played.has(id)), ...queue.filter(id => played.has(id))];
+      target.rotationQueue = [...queue.filter(id => !played.has(id)), ...queue.filter(id => played.has(id))];
+    }
+
+    function advanceQuarterRotation(target, playedIds) {
+      const played = new Set(playedIds);
+      target.players.forEach(p => { if (played.has(p.id)) p.quartersPlayed = (p.quartersPlayed || 0) + 1; });
+      advanceRotationQueue(playedIds, target);
+      target.previousGkId = target.lineup['GK'] || null;
+      target.quarter += 1;
+      delete target.lineup['GK'];
     }
 
     function autoSelectRotation(notify = true) {
@@ -1425,20 +1495,25 @@
       }
     }
 
+    // 실제 확정 기록과 다음 쿼터 계산에 동일한 배치 판독 규칙을 사용한다.
+    function getQuarterAssignments(target = state) {
+      const seen = new Set();
+      const presentIds = new Set(target.players.filter(p => p.present).map(p => p.id));
+      return (FORMATIONS[target.formation] || FORMATIONS['4-2-3-1']).flatMap(slot => {
+        const id = target.lineup[slot.id];
+        if (!id || seen.has(id) || !presentIds.has(id)) return [];
+        seen.add(id);
+        return [{ playerId: id, position: ['LM','RM','LWB','RWB'].includes(slot.id) ? slot.id : slot.label, slotId: slot.id }];
+      });
+    }
+
     function captureQuarterAppearances(today) {
       const match = state.matches.find(m => m.id === selectedAppearanceMatchId && m.matchDate === today);
       const confirmedAt = new Date().toISOString();
       const confirmationId = crypto.randomUUID();
-      const seen = new Set();
-      return (FORMATIONS[state.formation] || FORMATIONS['4-2-3-1']).flatMap(slot => {
-        const id = state.lineup[slot.id];
-        if (!id || seen.has(id) || !getPlayerById(id)?.present) return [];
-        seen.add(id);
-        const position = ['LM','RM','LWB','RWB'].includes(slot.id) ? slot.id : slot.label;
-        return [{ id: confirmationId + ':' + id, confirmationId, playerId: id,
-          matchDate: today, matchId: match?.id || null, quarter: state.quarter,
-          formation: state.formation, position, slotId: slot.id, confirmedAt }];
-      });
+      return getQuarterAssignments().map(a => ({ ...a, id: confirmationId + ':' + a.playerId, confirmationId,
+        matchDate: today, matchId: match?.id || null, quarter: state.quarter,
+        formation: state.formation, confirmedAt }));
     }
 
     function confirmCurrentQuarter() {
@@ -1449,14 +1524,8 @@
       if (state.appearances.some(a => a.matchDate === today && a.quarter === state.quarter) &&
           !confirm(`${today} ${state.quarter}Q에 이미 확정 기록이 있습니다. 별도 출전 기록으로 추가할까요?`)) return;
       state.appearances.push(...rows);
-      onPitchIds.forEach(id => {
-        const p = getPlayerById(id);
-        if (p) { p.quartersPlayed += 1; setAttendanceForDate(p.id, today, true); }
-      });
-      advanceRotationQueue(onPitchIds);
-      state.previousGkId = getCurrentGkId();
-      state.quarter += 1;
-      delete state.lineup['GK'];
+      onPitchIds.forEach(id => setAttendanceForDate(id, today, true));
+      advanceQuarterRotation(state, onPitchIds);
       autoSelectRotation(false);
       return true;
     }
@@ -1489,6 +1558,7 @@
       document.getElementById('prevGkLabel').textContent = prevGk ? prevGk.name : '없음';
       document.getElementById('teamOvrLabel').textContent = count ? (ovrSum / count).toFixed(1) : '0.0';
       document.getElementById('quarterDisplay').textContent = `${state.quarter}Q`;
+      renderNextQuarterPreview();
 
       layer.querySelectorAll('button[data-slot]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1546,7 +1616,7 @@
     }
 
     function renderAttendanceMatrix() {
-      const dates = Array.from(new Set(state.attendanceLogs.map(l => l.matchDate))).sort();
+      const dates = Array.from(new Set(state.attendanceLogs.filter(l => isInSeason(l.matchDate)).map(l => l.matchDate))).sort();
       const head = document.getElementById('attendanceTableHead');
       const body = document.getElementById('attendanceTableBody');
       head.innerHTML = `<tr class="border-b border-slate-800 text-slate-400"><th class="py-2 px-2">이름</th>${dates.map(d => `<th class="py-2 px-2 text-center whitespace-nowrap"><div class="flex flex-col items-center gap-1"><span title="${escapeHtml(d)}">${escapeHtml(d.slice(5))}</span><button type="button" data-delete-att-date="${escapeHtml(d)}" aria-label="${escapeHtml(d)} 출석 날짜 삭제" title="${escapeHtml(d)} 출석 날짜 삭제" class="px-1.5 py-1 rounded text-[10px] text-rose-300 bg-rose-600/10 hover:bg-rose-600/30">삭제</button></div></th>`).join('')}<th class="py-2 px-2 text-center">출석률</th></tr>`;
@@ -1564,14 +1634,16 @@
     }
 
     function renderMatchesAndLeaderboard() {
+      const matches = state.matches.filter(m => isInSeason(m.matchDate));
+      const matchIds = new Set(matches.map(m => m.id));
       let w = 0, d = 0, l = 0, gf = 0, ga = 0;
-      state.matches.forEach(m => {
+      matches.forEach(m => {
         gf += m.ourScore; ga += m.oppScore;
         if (m.ourScore > m.oppScore) w++;
         else if (m.ourScore === m.oppScore) d++;
         else l++;
       });
-      const total = state.matches.length;
+      const total = matches.length;
       const winRate = total ? Math.round((w / total) * 100) : 0;
       document.getElementById('recordSummaryCards').innerHTML = `
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">전적</div><div class="text-base font-extrabold text-white">${total}전 ${w}승 ${escapeHtml(d)}무 ${l}패</div></div>
@@ -1579,7 +1651,7 @@
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">득점 / 실점</div><div class="text-base font-extrabold text-white">${escapeHtml(gf)} / ${escapeHtml(ga)}</div></div>
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">득실차</div><div class="text-base font-extrabold ${gf - ga >= 0 ? 'text-sky-400' : 'text-rose-400'}">${gf - ga >= 0 ? '+' : ''}${gf - ga}</div></div>`;
 
-      document.getElementById('matchesListContainer').innerHTML = state.matches.map(m => `
+      document.getElementById('matchesListContainer').innerHTML = matches.map(m => `
         <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-2xl px-3 py-2.5 text-xs">
           <div>
             <div class="font-bold text-white">vs ${escapeHtml(m.opponent)} <span class="text-emerald-400 font-mono ml-1">${escapeHtml(m.ourScore)}:${escapeHtml(m.oppScore)}</span></div>
@@ -1596,7 +1668,7 @@
       const statsMap = Object.create(null);
       state.players.forEach(p => { statsMap[p.id] = { id: p.id, name: p.name, g: 0, a: 0 }; });
       state.matchEvents.forEach(ev => {
-        if (!statsMap[ev.playerId]) return;
+        if (!matchIds.has(ev.matchId) || !statsMap[ev.playerId]) return;
         if (ev.eventType === 'goal') statsMap[ev.playerId].g++;
         if (ev.eventType === 'assist') statsMap[ev.playerId].a++;
       });
@@ -1675,7 +1747,6 @@
 
     function renderPlayerRecords() {
       const select = document.getElementById('playerRecordSelect');
-      const yearSelect = document.getElementById('playerRecordYear');
       const summary = document.getElementById('playerRecordSummary');
       const positionSummary = document.getElementById('playerPositionSummary');
       const history = document.getElementById('playerRecordHistory');
@@ -1687,14 +1758,10 @@
         summary.innerHTML = '<p class="text-sm text-slate-400">등록된 선수가 없습니다.</p>';
         positionSummary.textContent = '';
         history.textContent = '';
-        yearSelect.innerHTML = '<option value="">전체</option>';
         return;
       }
       const player = getPlayerById(activeRecordPlayerId);
-      const years = getPlayerRecordYears(player.id);
-      const year = years.includes(yearSelect.value) ? yearSelect.value : '';
-      yearSelect.innerHTML = '<option value="">전체</option>' + years.map(y => `<option value="${escapeHtml(y)}">${escapeHtml(y)}년</option>`).join('');
-      yearSelect.value = year;
+      const year = activeSeasonYear;
       const r = buildPlayerRecord(player.id, year);
       const items = [
         ['출석일', r.attendanceDays, '일'], ['확정 출전일', r.playDays, '일'],
@@ -1729,7 +1796,6 @@
     function openPlayerRecords(playerId) {
       if (!getPlayerById(playerId)) return;
       activeRecordPlayerId = playerId;
-      document.getElementById('playerRecordYear').value = '';
       switchMainTab('records');
       window.scrollTo({top:0,behavior:'auto'});
     }
@@ -1800,13 +1866,170 @@
       else showToast('연결 저장 실패: 재저장 버튼을 이용하세요.', 'error');
     }
 
+    function isInSeason(date, year = activeSeasonYear) {
+      return !year || (typeof date === 'string' && date.startsWith(year + '-'));
+    }
+
+    function getAllRecordDates() {
+      return [...new Set([
+        ...state.attendanceLogs.map(a => a.matchDate),
+        ...state.matches.map(m => m.matchDate),
+        ...state.appearances.map(a => a.matchDate)
+      ].filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+    }
+
+    function getSeasonYears() {
+      return [...new Set([getTodayISO().slice(0,4), ...getAllRecordDates().map(d => d.slice(0,4))])].sort().reverse();
+    }
+
+    function getSeasonDefaultDate(year = activeSeasonYear) {
+      const today = getTodayISO();
+      if (!year || isInSeason(today,year)) return today;
+      return getAllRecordDates().filter(d => isInSeason(d,year)).at(-1) || year+'-01-01';
+    }
+
+    function renderSeasonSelect() {
+      const select = document.getElementById('seasonSelect');
+      const years = getSeasonYears();
+      if (activeSeasonYear && !years.includes(activeSeasonYear)) years.push(activeSeasonYear);
+      years.sort().reverse();
+      select.innerHTML = years.map(y => `<option value="${escapeHtml(y)}">${escapeHtml(y)}년${y === getTodayISO().slice(0,4) ? ' (올해)' : ''}</option>`).join('')
+        + '<option value="">전체 시즌</option>';
+      select.value = activeSeasonYear;
+    }
+
+    function changeSeason(year) {
+      if (year !== '' && !/^\d{4}$/.test(year)) return;
+      activeSeasonYear = year;
+      activeQuarterRecordsDate = getSeasonDefaultDate(year);
+      document.getElementById('attendanceDateInput').value = getSeasonDefaultDate(year);
+      renderAll();
+    }
+
+    // 실제 현재 쿼터를 확정하는 것과 동일한 계산을 복사본에서만 수행한다.
+    function buildNextQuarterPreview(target = state) {
+      const assignedIds = getQuarterAssignments(target).map(a => a.playerId);
+      if (!assignedIds.length) return null;
+      const sim = { ...target, players: target.players.map(p => ({ ...p })),
+        lineup: { ...target.lineup }, rotationQueue: [...(target.rotationQueue || [])] };
+      advanceQuarterRotation(sim, assignedIds);
+      const selectedIds = selectRotationIds(sim);
+      const selectedSet = new Set(selectedIds);
+      const players = new Map(sim.players.map(p => [p.id,p]));
+      return {
+        quarter: sim.quarter, selectedIds,
+        selected: selectedIds.map(id => ({ id, name: players.get(id).name, first: (players.get(id).quartersPlayed || 0) === 0, previousGk: id === sim.previousGkId })),
+        waiting: sim.rotationQueue.filter(id => !selectedSet.has(id)).map(id => ({ id, name: players.get(id).name }))
+      };
+    }
+
+    function renderNextQuarterPreview() {
+      const title = document.getElementById('nextQuarterPreviewTitle');
+      const content = document.getElementById('nextQuarterPreviewContent');
+      const preview = buildNextQuarterPreview();
+      if (!preview) {
+        title.textContent = '다음 쿼터 선발 미리보기';
+        content.innerHTML = '<p class="text-xs text-slate-400">현재 쿼터 선수를 배치하면 다음 쿼터 예상 명단이 표시됩니다.</p>';
+        return;
+      }
+      title.textContent = `${preview.quarter}Q 선발 미리보기 · 선발 ${preview.selected.length}명 / 대기 ${preview.waiting.length}명`;
+      const list = (rows, selected) => rows.map((p,i) => `<div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800">
+        <span class="text-xs font-mono ${selected ? 'text-emerald-400' : 'text-slate-500'}">${i+1}</span>
+        <span class="text-xs font-bold text-white">${escapeHtml(p.name)}</span>
+        ${p.previousGk ? '<span class="text-[9px] px-1 rounded bg-amber-500/20 text-amber-300">이전 GK 우선</span>' : ''}
+        ${p.first ? '<span class="text-[9px] px-1 rounded bg-emerald-500/20 text-emerald-300">첫 출전</span>' : ''}
+      </div>`).join('') || '<p class="text-xs text-slate-500 px-2 py-2">없음</p>';
+      content.innerHTML = `<div class="grid grid-cols-2 gap-3">
+        <section class="space-y-1.5 min-w-0"><h3 class="text-xs font-bold text-emerald-300">선발 예정 ${preview.selected.length}명</h3>${list(preview.selected,true)}</section>
+        <section class="space-y-1.5 min-w-0"><h3 class="text-xs font-bold text-slate-300">대기 예정 ${preview.waiting.length}명</h3>${list(preview.waiting,false)}</section>
+      </div><p class="text-[11px] text-slate-400 mt-2">현재 배치 그대로 확정할 경우의 예상 결과입니다. 추가 출석·선수 변경에 따라 갱신됩니다. 실제 선발 및 대기열은 변경하지 않습니다.</p>`;
+    }
+
+    function formatCheckInTime(value) {
+      const d = new Date(value);
+      if (!value || !Number.isFinite(d.getTime())) return '';
+      return new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Seoul', hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23' }).format(d);
+    }
+
+    // 동일 날짜에 같은 쿼터 번호가 여러 번 확정된 경우 confirmationId 별로 보존한다.
+    function buildQuarterRecords(date, target = state) {
+      const apps = target.appearances.filter(a => a.matchDate === date);
+      const attendance = target.attendanceLogs.filter(a => a.matchDate === date);
+      const byPlayer = new Map(attendance.map(a => [a.playerId,a]));
+      const groups = new Map();
+      for (const a of apps) {
+        if (!groups.has(a.confirmationId)) groups.set(a.confirmationId, {id:a.confirmationId,quarter:a.quarter,confirmedAt:a.confirmedAt,formation:a.formation,matchId:a.matchId,byPlayer:new Map()});
+        groups.get(a.confirmationId).byPlayer.set(a.playerId,a);
+      }
+      const columns = [...groups.values()].sort((a,b) => Date.parse(a.confirmedAt)-Date.parse(b.confirmedAt) || a.quarter-b.quarter || a.id.localeCompare(b.id));
+      const byNumber = new Map();
+      columns.forEach(g => byNumber.set(g.quarter, (byNumber.get(g.quarter)||0)+1));
+      const occurrences = new Map();
+      columns.forEach(g => {
+        occurrences.set(g.quarter, (occurrences.get(g.quarter)||0)+1);
+        g.label = `${g.quarter}Q${byNumber.get(g.quarter)>1 ? ' ('+occurrences.get(g.quarter)+')' : ''}`;
+      });
+      const calledIn = new Set(attendance.filter(a => a.status).map(a => a.playerId));
+      const participants = new Set(apps.map(a => a.playerId));
+      if (date === getTodayISO()) target.players.filter(p => p.present).forEach(p=>calledIn.add(p.id));
+      const rows = target.players.filter(p => calledIn.has(p.id)||participants.has(p.id)).map(p => {
+        const log = byPlayer.get(p.id);
+        const checkedTime = log?.checkedInAt ? Date.parse(log.checkedInAt) : NaN;
+        const cells = columns.map(g => {
+          const a = g.byPlayer.get(p.id);
+          if (a) return { kind:'played', position:a.position, slotId:a.slotId, formation:a.formation };
+          if (!log?.status || !Number.isFinite(checkedTime) || !Number.isFinite(Date.parse(g.confirmedAt))) return { kind:'unknown' };
+          if (checkedTime > Date.parse(g.confirmedAt)) return { kind:'before' };
+          return { kind:'waiting' };
+        });
+        return { id:p.id, name:p.name, log, checkedTime, cells, total:cells.filter(c=>c.kind==='played').length };
+      }).sort((a,b)=>{
+        const at = Number.isFinite(a.checkedTime) ? a.checkedTime : Infinity;
+        const bt = Number.isFinite(b.checkedTime) ? b.checkedTime : Infinity;
+        return (at === bt ? 0 : at-bt) || ((a.log?.checkInOrder ?? Infinity)-(b.log?.checkInOrder ?? Infinity)) || a.name.localeCompare(b.name,'ko');
+      });
+      return {columns,rows,attendanceCount:calledIn.size,playedCount:participants.size};
+    }
+
+    function renderQuarterRecords() {
+      const dateSelect = document.getElementById('quarterRecordsDate');
+      const head = document.getElementById('quarterRecordsHead');
+      const body = document.getElementById('quarterRecordsBody');
+      const summary = document.getElementById('quarterRecordsSummary');
+      const dates = getAllRecordDates().filter(d=>isInSeason(d));
+      const today = getTodayISO();
+      if (isInSeason(today) && !dates.includes(today)) dates.push(today);
+      dates.sort().reverse();
+      if (!dates.includes(activeQuarterRecordsDate)) activeQuarterRecordsDate = dates.includes(today)?today:(dates[0]||'');
+      dateSelect.innerHTML = dates.length?dates.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}${d===today?' (오늘)':''}</option>`).join(''):'<option value="">기록 없음</option>';
+      dateSelect.value=activeQuarterRecordsDate;
+      const r = buildQuarterRecords(activeQuarterRecordsDate);
+      summary.innerHTML = [['출석 확인',r.attendanceCount,'명'],['확정 출전 선수',r.playedCount,'명'],['확정 쿼터',r.columns.length,'Q']].map(([label,n,unit])=>`<div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><p class="text-xs text-slate-400">${label}</p><p class="text-lg font-extrabold text-white">${n}<span class="text-xs ml-1 text-slate-400">${unit}</span></p></div>`).join('');
+      const byMatch = new Map(state.matches.map(m=>[m.id,m]));
+      head.innerHTML = `<tr><th>선수</th><th>최초 출석 체크</th>${r.columns.map(g=>`<th class="text-center"><span class="font-extrabold text-white">${escapeHtml(g.label)}</span><span class="block text-[10px] font-normal text-slate-400">${escapeHtml(formatCheckInTime(g.confirmedAt))}</span><span class="block text-[10px] font-normal text-slate-400" title="${escapeHtml(byMatch.get(g.matchId)?.opponent||'')}">${escapeHtml(g.formation)}</span></th>`).join('')}<th class="text-right">합계</th></tr>`;
+      body.innerHTML = r.rows.map(p=>{
+        const t = formatCheckInTime(p.log?.checkedInAt);
+        const arrival = t ? `<strong class="font-mono text-white">${escapeHtml(t)}</strong><span class="block text-[10px] text-slate-400">${p.log.checkInQuarter ? p.log.checkInQuarter+'Q 체크' : '쿼터 미기록'}${p.log.checkInOrder ? ' · '+p.log.checkInOrder+'번' : ''}</span>` : '<span class="text-slate-500">시점 미기록</span>';
+        const cells = p.cells.map(c=>{
+          if (c.kind==='played') return `<td class="text-center"><span class="inline-block px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 font-bold" title="${escapeHtml(c.slotId+' · '+c.formation)}">${escapeHtml(c.position)}</span></td>`;
+          if (c.kind==='before') return '<td class="text-center"><span class="text-amber-300 text-[10px]">출석 전</span></td>';
+          if (c.kind==='waiting') return '<td class="text-center text-slate-500" title="확정 출전 기록 없음">—</td>';
+          return '<td class="text-center text-slate-500" title="출석 시점 미기록">?</td>';
+        }).join('');
+        return `<tr><td><button type="button" class="font-bold text-white hover:text-emerald-300" data-record-player="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button></td><td>${arrival}${p.log && !p.log.status ? '<span class="block text-rose-300 text-[10px]">출석 X로 기록됨</span>' : ''}</td>${cells}<td class="text-right text-emerald-300 font-bold">${p.total}Q</td></tr>`;
+      }).join('') || `<tr><td colspan="${3+r.columns.length}" class="text-center text-slate-400">해당 날짜의 출석/출전 기록이 없습니다.</td></tr>`;
+      if (!r.columns.length && r.rows.length) body.innerHTML += '<tr><td colspan="3" class="text-center text-slate-400">확정된 쿼터 기록이 없습니다.</td></tr>';
+    }
+
     function renderAll() {
+      renderSeasonSelect();
       renderAppearanceMatchSelect();
       renderPitch();
       renderRoster();
       renderAttendanceMatrix();
       renderMatchesAndLeaderboard();
       renderPlayerRecords();
+      renderQuarterRecords();
     }
 
     function updateTimerUI() {
@@ -2002,7 +2225,7 @@
     function openMatchModal(id = null) {
       const ex = id ? state.matches.find(x => x.id === id) : null;
       document.getElementById('editMatchId').value = ex ? ex.id : '';
-      document.getElementById('matchDateInput').value = ex ? ex.matchDate : getTodayISO();
+      document.getElementById('matchDateInput').value = ex ? ex.matchDate : getSeasonDefaultDate();
       document.getElementById('matchOpponentInput').value = ex ? ex.opponent : '';
       document.getElementById('matchOurScoreInput').value = ex ? ex.ourScore : 0;
       document.getElementById('matchOppScoreInput').value = ex ? ex.oppScore : 0;
@@ -2033,7 +2256,9 @@
       document.getElementById('attendanceView').classList.toggle('hidden', tab !== 'attendance');
       document.getElementById('matchesView').classList.toggle('hidden', tab !== 'matches');
       document.getElementById('playerRecordsView').classList.toggle('hidden', tab !== 'records');
-      const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn', records: 'navPlayerRecordsBtn' };
+      document.getElementById('quarterRecordsView').classList.toggle('hidden', tab !== 'quarters');
+      const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn', records: 'navPlayerRecordsBtn', quarters:'navQuarterRecordsBtn' };
+      if (tab === 'quarters') renderQuarterRecords();
       if (tab === 'records') renderPlayerRecords();
       Object.entries(map).forEach(([k, id]) => {
         document.getElementById(id).className = k === tab
@@ -2090,12 +2315,20 @@
       document.getElementById('navAttendanceBtn').addEventListener('click', () => switchMainTab('attendance'));
       document.getElementById('navMatchesBtn').addEventListener('click', () => switchMainTab('matches'));
       document.getElementById('navPlayerRecordsBtn').addEventListener('click', () => switchMainTab('records'));
+      document.getElementById('navQuarterRecordsBtn').addEventListener('click', () => switchMainTab('quarters'));
+      document.getElementById('seasonSelect').addEventListener('change', e => changeSeason(e.target.value));
+      document.getElementById('quarterRecordsDate').addEventListener('change', e => {
+        activeQuarterRecordsDate = e.target.value;
+        renderQuarterRecords();
+      });
+      document.getElementById('quarterRecordsBody').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-record-player]');
+        if (btn) openPlayerRecords(btn.dataset.recordPlayer);
+      });
       document.getElementById('playerRecordSelect').addEventListener('change', e => {
         activeRecordPlayerId = e.target.value;
-        document.getElementById('playerRecordYear').value = '';
         renderPlayerRecords();
       });
-      document.getElementById('playerRecordYear').addEventListener('change', renderPlayerRecords);
       document.getElementById('appearanceMatchSelect').addEventListener('change', e => {
         selectedAppearanceMatchId = e.target.value || null;
       });
@@ -2153,8 +2386,8 @@
       document.getElementById('rosterSearchInput').addEventListener('input', renderRoster);
       document.getElementById('rosterTypeFilter').addEventListener('change', renderRoster);
       document.getElementById('checkAllPresentBtn').addEventListener('click', () => {
-        let next = getNextArrivalOrder();
-        state.players.forEach(p => { if (!p.present) { p.present = true; p.arrivalOrder = next++; } });
+        const now = new Date();
+        state.players.forEach(p => checkInPlayer(p, now));
         saveState(); renderAll();
       });
       document.getElementById('resetDayBtn').addEventListener('click', () => {
@@ -2169,7 +2402,7 @@
         const p = getPlayerById(id); if (!p) return;
         if (action === 'toggle-present') {
           if (p.present) openArrivalOrderModal(id);
-          else { p.present = true; p.arrivalOrder = getNextArrivalOrder(); setAttendanceForDate(p.id, getTodayISO(), true); saveState(); renderAll(); }
+          else { checkInPlayer(p); saveState(); renderAll(); }
         } else if (action === 'set-gk') {
           assignManualGK(getCurrentGkId() === id ? null : id);
         } else if (action === 'toggle-select') {
@@ -2214,7 +2447,9 @@
           const p = getPlayerById(editId);
           if (p) { p.name = name; p.pos = pos; p.isMercenary = isMercenary; p.stats = stats; }
         } else {
-          state.players.push({ id: 'p_' + Date.now(), name, pos, isMercenary, stats, present: true, arrivalOrder: getNextArrivalOrder(), quartersPlayed: 0 });
+          const player = { id: 'p_' + Date.now(), name, pos, isMercenary, stats, present: false, arrivalOrder: null, quartersPlayed: 0 };
+          state.players.push(player);
+          checkInPlayer(player);
         }
         saveState(); renderAll(); closePlayerModal();
       });
@@ -2237,7 +2472,7 @@
       document.getElementById('addAttendanceDateBtn').addEventListener('click', () => {
         const d = document.getElementById('attendanceDateInput').value; if (!d) return;
         state.players.forEach(p => { if (!state.attendanceLogs.some(l => l.matchDate === d && l.playerId === p.id)) setAttendanceForDate(p.id, d, false); });
-        saveState(); renderAttendanceMatrix();
+        saveState(); renderAll();
       });
       document.getElementById('deleteAttendanceDateBtn').addEventListener('click', async () => {
         await deleteAttendanceDate(document.getElementById('attendanceDateInput').value);
@@ -2252,12 +2487,12 @@
       document.getElementById('markAllPresentDateBtn').addEventListener('click', () => {
         const d = document.getElementById('attendanceDateInput').value || getTodayISO();
         state.players.forEach(p => setAttendanceForDate(p.id, d, true));
-        saveState(); renderAttendanceMatrix();
+        saveState(); renderAll();
       });
       document.getElementById('markAllAbsentDateBtn').addEventListener('click', () => {
         const d = document.getElementById('attendanceDateInput').value || getTodayISO();
         state.players.forEach(p => setAttendanceForDate(p.id, d, false));
-        saveState(); renderAttendanceMatrix();
+        saveState(); renderAll();
       });
       document.getElementById('attendanceTableBody').addEventListener('click', e => {
         const recordBtn = e.target.closest('button[data-record-player]');
@@ -2266,7 +2501,7 @@
         const { attDate, attPlayer } = btn.dataset;
         const ex = state.attendanceLogs.find(l => l.matchDate === attDate && l.playerId === attPlayer);
         setAttendanceForDate(attPlayer, attDate, !(ex && ex.status));
-        saveState(); renderAttendanceMatrix();
+        saveState(); renderAll();
       });
 
       document.getElementById('openAddMatchBtn').addEventListener('click', () => openMatchModal(null));

@@ -186,9 +186,10 @@
     <!-- 2. 출석 현황 탭 -->
     <div id="attendanceView" class="hidden space-y-4">
       <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input id="attendanceDateInput" type="date" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
           <button id="addAttendanceDateBtn" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">날짜 추가</button>
+          <button id="deleteAttendanceDateBtn" type="button" class="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">날짜 삭제</button>
         </div>
         <div class="flex gap-2">
           <button id="markAllPresentDateBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 text-xs font-bold">해당일 전체 O</button>
@@ -440,6 +441,10 @@
     }
 
     let state = createEmptyState();
+    // 서버에서 읽거나 저장한 출석 기록의 상태를 보관한다.
+    // 다른 기기에서 삭제된 미수정 기록을 전체 upsert로 다시 등록하지 않도록 한다.
+    let syncedAttendance = new Map();
+    const attendanceFingerprint = row => JSON.stringify([row.matchDate, row.playerId, !!row.status]);
 
     let supabaseClient = null;
     let isSupabaseConnected = false;
@@ -518,6 +523,7 @@
       syncFailed = false;
       exclusiveBusy = false;
       state = createEmptyState();
+      syncedAttendance.clear();
       swapSlotId = null;
       activeEventMatchId = null;
       showAuthGate();
@@ -625,6 +631,7 @@
         id: r.id, matchId: r.match_id, playerId: r.player_id, eventType: r.event_type
       }));
       state = remote;
+      syncedAttendance = new Map(remote.attendanceLogs.map(row => [row.id, attendanceFingerprint(row)]));
       document.getElementById('formationSelect').value = state.formation;
       renderAll();
     }
@@ -727,9 +734,14 @@
         lineup: snapshot.lineup, selected_ids: snapshot.selectedIds,
         previous_gk_id: snapshot.previousGkId, updated_at: new Date().toISOString()
       });
-      await upsert('clema_attendance_logs', snapshot.attendanceLogs.map(l => ({
+      // 신규/수정된 출석 기록만 저장한다. 다른 작업에서 오래된 출석 데이터를 재등록하지 않는다.
+      const changedAttendance = snapshot.attendanceLogs.filter(l =>
+        syncedAttendance.get(l.id) !== attendanceFingerprint(l));
+      await upsert('clema_attendance_logs', changedAttendance.map(l => ({
         id: l.id, match_date: l.matchDate, player_id: l.playerId, status: !!l.status
       })));
+      ensureSession();
+      changedAttendance.forEach(l => syncedAttendance.set(l.id, attendanceFingerprint(l)));
       await upsert('clema_matches', snapshot.matches.map(m => ({
         id: m.id, match_date: m.matchDate, opponent: m.opponent,
         our_score: m.ourScore || 0, opp_score: m.oppScore || 0, notes: m.notes || ''
@@ -804,14 +816,24 @@
           if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
           const { error, count } = await supabaseClient.from(table).delete({ count: 'exact' }).eq(column, value);
           if (error) throw error;
-          if (mustExist && count === 0) throw new Error('삭제할 데이터가 없거나 권한이 없습니다.');
+          if (mustExist && count === 0) {
+            const err = new Error('삭제할 데이터가 없거나 삭제 권한이 없습니다. RLS 정책을 확인하세요.');
+            err.code = 'NO_DELETE_ROWS';
+            throw err;
+          }
+          return count;
         };
         await task(remove);
         if (epoch !== authEpoch) return;
         showToast('삭제되었습니다.', 'success');
       } catch (err) {
         if (epoch === authEpoch) {
-          handleSupabaseError(err, 'delete');
+          if (err.code === 'NO_DELETE_ROWS' || err.code === 'ATTENDANCE_DATE_REMAINS') {
+            console.error('[Supabase delete]', err);
+            showToast(err.message, 'error');
+          } else {
+            handleSupabaseError(err, 'delete');
+          }
           try { await pullAllFromSupabase(epoch); renderEventList(); }
           catch (refreshError) {
             if (epoch === authEpoch) {
@@ -896,6 +918,38 @@
       const existing = state.attendanceLogs.find(l => l.matchDate === matchDate && l.playerId === playerId);
       if (existing) existing.status = status;
       else state.attendanceLogs.push({ id: `${matchDate}_${playerId}`, matchDate, playerId, status });
+    }
+
+    async function deleteAttendanceDate(matchDate) {
+      if (!isSupabaseConnected || exclusiveBusy) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(matchDate || '')) {
+        showToast('삭제할 날짜를 선택하세요.', 'warn');
+        return;
+      }
+      const logs = state.attendanceLogs.filter(l => l.matchDate === matchDate);
+      if (!logs.length) {
+        showToast('선택한 날짜의 출석 기록이 없습니다.', 'warn');
+        return;
+      }
+      if (!confirm(`${matchDate} 출석 기록 ${logs.length}건을 모두 삭제하시겠습니까?\n경기 결과와 득점/어시스트 기록은 유지됩니다.\n삭제한 출석 기록은 자동 복구되지 않습니다.`)) return;
+      await runDelete(async remove => {
+        const epoch = authEpoch;
+        // 해당 날짜 출석 기록만 삭제한다. clema_matches 및 clema_match_events는 변경하지 않는다.
+        await remove('clema_attendance_logs', 'match_date', matchDate);
+        if (epoch !== authEpoch) return;
+
+        // 삭제 성공 후 서버 조회가 실패하더라도 이 기기에서 삭제된 기록을 다시 저장하지 않는다.
+        state.attendanceLogs.filter(l => l.matchDate === matchDate)
+          .forEach(l => syncedAttendance.delete(l.id));
+        state.attendanceLogs = state.attendanceLogs.filter(l => l.matchDate !== matchDate);
+        renderAttendanceMatrix();
+        await pullAllFromSupabase(epoch);
+        if (state.attendanceLogs.some(l => l.matchDate === matchDate)) {
+          const err = new Error('날짜의 일부 출석 기록이 남아 있습니다. 다른 기기의 수정 또는 RLS 정책을 확인하세요.');
+          err.code = 'ATTENDANCE_DATE_REMAINS';
+          throw err;
+        }
+      });
     }
 
     function assignManualGK(playerId) {
@@ -1113,7 +1167,7 @@
       const dates = Array.from(new Set(state.attendanceLogs.map(l => l.matchDate))).sort();
       const head = document.getElementById('attendanceTableHead');
       const body = document.getElementById('attendanceTableBody');
-      head.innerHTML = `<tr class="border-b border-slate-800 text-slate-400"><th class="py-2 px-2">이름</th>${dates.map(d => `<th class="py-2 px-2 text-center whitespace-nowrap">${escapeHtml(d.slice(5))}</th>`).join('')}<th class="py-2 px-2 text-center">출석률</th></tr>`;
+      head.innerHTML = `<tr class="border-b border-slate-800 text-slate-400"><th class="py-2 px-2">이름</th>${dates.map(d => `<th class="py-2 px-2 text-center whitespace-nowrap"><div class="flex flex-col items-center gap-1"><span title="${escapeHtml(d)}">${escapeHtml(d.slice(5))}</span><button type="button" data-delete-att-date="${escapeHtml(d)}" aria-label="${escapeHtml(d)} 출석 날짜 삭제" title="${escapeHtml(d)} 출석 날짜 삭제" class="px-1.5 py-1 rounded text-[10px] text-rose-300 bg-rose-600/10 hover:bg-rose-600/30">삭제</button></div></th>`).join('')}<th class="py-2 px-2 text-center">출석률</th></tr>`;
       body.innerHTML = state.players.map(p => {
         let attended = 0;
         const cells = dates.map(d => {
@@ -1443,6 +1497,16 @@
         state.players.forEach(p => { if (!state.attendanceLogs.some(l => l.matchDate === d && l.playerId === p.id)) setAttendanceForDate(p.id, d, false); });
         saveState(); renderAttendanceMatrix();
       });
+      document.getElementById('deleteAttendanceDateBtn').addEventListener('click', async () => {
+        await deleteAttendanceDate(document.getElementById('attendanceDateInput').value);
+      });
+      document.getElementById('attendanceTableHead').addEventListener('click', async e => {
+        const btn = e.target.closest('button[data-delete-att-date]');
+        if (!btn) return;
+        const d = btn.dataset.deleteAttDate;
+        document.getElementById('attendanceDateInput').value = d;
+        await deleteAttendanceDate(d);
+      });
       document.getElementById('markAllPresentDateBtn').addEventListener('click', () => {
         const d = document.getElementById('attendanceDateInput').value || getTodayISO();
         state.players.forEach(p => setAttendanceForDate(p.id, d, true));
@@ -1533,6 +1597,8 @@
           if (epoch !== authEpoch || !isSupabaseConnected) return;
           if (!confirm('백업 데이터를 현재 DB에 등록/수정합니다. 백업에 없는 기존 DB 데이터는 삭제하지 않습니다. 계속할까요?')) return;
           state = restored;
+          // 명시적 백업 복원은 모든 출석 기록을 다시 등록/수정한다.
+          syncedAttendance.clear();
           document.getElementById('formationSelect').value = state.formation;
           renderAll();
           if (await saveState()) {

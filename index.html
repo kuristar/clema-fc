@@ -42,6 +42,68 @@
     #installHelpDialog ol { list-style: decimal; padding-left: 20px; margin: 12px 0; font-size: 13px; line-height: 1.9; }
     #installHelpDialog button { width: 100%; padding: 10px; border-radius: 12px; font-weight: 700; background: #047857; margin-top: 8px; }
     .app-install-btn { min-height: 36px; }
+    .formation-selector { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    #formationHelpBtn {
+      display: inline-grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0;
+      border: 1px solid #64748b; border-radius: 10px; background: #1e293b;
+      color: #a7f3d0; font-size: 17px; font-weight: 800; line-height: 1;
+    }
+    #formationHelpBtn:hover { background: #334155; color: #fff; }
+    #formationHelpBtn:focus-visible, #formationHelpDialog button:focus-visible {
+      outline: 2px solid #34d399; outline-offset: 2px;
+    }
+    #formationHelpDialog {
+      width: min(calc(100% - 24px), 720px); max-width: none;
+      max-height: calc(100vh - 24px); max-height: min(810px, calc(100dvh - 24px));
+      margin: auto; padding: 0; overflow: hidden;
+      background: #0f172a; color: #f1f5f9; border: 1px solid #475569;
+      border-radius: 20px; box-shadow: 0 24px 80px #000b;
+      font-size: 14px; line-height: 1.65; text-align: left;
+    }
+    #formationHelpDialog[open] { display: flex; flex-direction: column; }
+    #formationHelpDialog::backdrop { background: rgba(0, 0, 0, .76); }
+    #formationHelpDialog header { padding: 16px 18px 12px; flex: 0 0 auto; }
+    .formation-help-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #formationHelpTitle { margin: 0; font-size: 19px; font-weight: 800; }
+    #closeFormationHelpBtn {
+      width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px;
+      background: #1e293b; color: #cbd5e1; font-size: 22px; line-height: 1;
+    }
+    #closeFormationHelpBtn:hover { background: #334155; color: white; }
+    .formation-help-tabs {
+      display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px;
+      margin: 12px 0 0;
+    }
+    .formation-help-tabs button {
+      min-height: 42px; padding: 6px 2px; border: 1px solid #334155; border-radius: 10px;
+      background: #1e293b; color: #cbd5e1; font-size: 13px; font-weight: 700; white-space: nowrap;
+    }
+    .formation-help-tabs button[aria-pressed="true"] {
+      border-color: #34d399; background: #065f46; color: #ecfdf5;
+    }
+    #formationHelpContent {
+      min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 18px 18px;
+      scrollbar-color: #475569 transparent;
+    }
+    .formation-help-overview { margin-bottom: 16px; padding: 14px; border: 1px solid #334155; border-radius: 12px; background: #111e30; }
+    .formation-help-overview h3 { margin: 0 0 6px; color: #f8fafc; font-size: 16px; font-weight: 800; line-height: 1.4; }
+    .formation-help-overview p { color: #cbd5e1; margin: 0; }
+    .formation-help-section { margin-top: 16px; }
+    .formation-help-section h4 { font-size: 15px; font-weight: 800; margin: 0 0 8px; color: #6ee7b7; }
+    .formation-help-section.is-defense h4 { color: #93c5fd; }
+    .formation-help-section ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    .formation-help-section li { color: #dbeafe; background: #1e293b; border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; }
+    .formation-help-section li strong { color: #f8fafc; font-weight: 800; }
+    .formation-help-tip { margin-top: 18px; border: 1px solid #92400e; border-radius: 12px; padding: 12px 14px; background: #78350f33; color: #fde68a; }
+    .formation-help-tip h4 { margin: 0 0 4px; font-size: 15px; font-weight: 800; color: #fbbf24; }
+    .formation-help-tip p { margin: 0; }
+    #formationHelpDialog footer { flex: 0 0 auto; padding: 12px 18px; border-top: 1px solid #334155; background: #0f172a; }
+    #formationHelpOkBtn { width: 100%; min-height: 42px; padding: 8px; border-radius: 10px; background: #047857; color: #fff; font-weight: 800; }
+    #formationHelpOkBtn:hover { background: #059669; }
+    @media (max-width: 380px) {
+      #formationHelpDialog header, #formationHelpDialog footer { padding-left: 12px; padding-right: 12px; }
+      #formationHelpContent { padding-left: 12px; padding-right: 12px; }
+    }
     .pitch-bg {
       background: repeating-linear-gradient(0deg, #16422e 0px, #16422e 42px, #1b4f37 42px, #1b4f37 84px);
       box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
@@ -105,12 +167,15 @@
 
       <!-- 포메이션/쿼터/타이머 -->
       <div class="flex flex-wrap items-center gap-2">
-        <select id="formationSelect" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white">
-          <option value="4-2-3-1">4-2-3-1</option>
-          <option value="4-3-3">4-3-3</option>
-          <option value="4-4-2">4-4-2</option>
-          <option value="3-5-2">3-5-2</option>
-        </select>
+        <div class="formation-selector">
+          <select id="formationSelect" aria-label="포메이션 선택" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white">
+            <option value="4-2-3-1">4-2-3-1</option>
+            <option value="4-3-3">4-3-3</option>
+            <option value="4-4-2">4-4-2</option>
+            <option value="3-5-2">3-5-2</option>
+          </select>
+          <button id="formationHelpBtn" type="button" aria-label="포메이션별 전술 도움말" aria-haspopup="dialog" aria-controls="formationHelpDialog" title="포메이션별 전술 도움말">?</button>
+        </div>
         <div class="flex items-center bg-slate-950 border border-slate-700 rounded-xl overflow-hidden text-xs font-bold">
           <button id="quarterPrevBtn" class="px-2.5 py-1.5 hover:bg-slate-800">-</button>
           <span id="quarterDisplay" class="px-2.5 py-1.5 text-emerald-400">1Q</span>
@@ -222,6 +287,26 @@
       </div>
     </div>
   </main>
+
+  <!-- 포메이션별 전술 도움말 (경기 상태를 변경하지 않는 읽기 전용) -->
+  <dialog id="formationHelpDialog" aria-labelledby="formationHelpTitle">
+    <header>
+      <div class="formation-help-header">
+        <h2 id="formationHelpTitle">포메이션 전술 가이드</h2>
+        <button id="closeFormationHelpBtn" type="button" aria-label="도움말 닫기" autofocus>×</button>
+      </div>
+      <div id="formationHelpTabs" class="formation-help-tabs" role="group" aria-label="설명할 포메이션 선택">
+        <button type="button" data-guide-formation="4-2-3-1" aria-pressed="false">4-2-3-1</button>
+        <button type="button" data-guide-formation="4-3-3" aria-pressed="false">4-3-3</button>
+        <button type="button" data-guide-formation="4-4-2" aria-pressed="false">4-4-2</button>
+        <button type="button" data-guide-formation="3-5-2" aria-pressed="false">3-5-2</button>
+      </div>
+    </header>
+    <div id="formationHelpContent" tabindex="0" role="region" aria-label="포메이션 전술 설명"></div>
+    <footer>
+      <button id="formationHelpOkBtn" type="button">닫기</button>
+    </footer>
+  </dialog>
 
   <!-- 선수 등록/수정 모달 -->
   <div id="playerModal" class="hidden fixed inset-0 z-[120] items-center justify-center bg-black/75 p-4">
@@ -426,6 +511,67 @@
       ],
     };
 
+    const FORMATION_GUIDES = {
+      '4-2-3-1': {
+        title: '안정적이고 밸런스가 좋은 포메이션',
+        overview: '보드의 기본 포메이션으로, 수비형 미드필더(CDM) 2명이 포백을 보호해 실점을 최소화하기 좋습니다.',
+        attack: [
+          ['ST (원톱)', '상대 센터백 사이를 오가며 버텨주고(포스트 플레이), 2선 선수가 침투할 공간을 만듭니다.'],
+          ['LW / RW (윙어)', '측면으로 넓게 벌려 상대 풀백을 끌어낸 뒤, 안쪽으로 좁히며(인사이드 컷인) 슈팅이나 스루패스를 시도합니다.'],
+          ['CAM (공격형 미드필더)', '공이 있는 쪽으로 이동해 삼각 패스를 만들고, ST가 내려올 때 그 뒷공간으로 침투합니다.'],
+          ['CDM (더블 볼란치 2명)', '한 명은 수비 앞을 지키고(홀딩), 다른 한 명은 공격을 지원하며(박스 투 박스) 중원을 조율합니다.']
+        ],
+        defense: [
+          '2선(LW-CAM-RW)과 ST가 내려와 4-4-2 또는 4-4-1-1 형태로 두 줄 수비를 만듭니다.',
+          '두 명의 CDM이 페널티 박스 앞(아크 서클) 공간을 좁혀 중거리 슛을 차단합니다.'
+        ],
+        tip: '체력이 좋은 선수를 양쪽 윙(LW/RW)과 CDM에 배치하면 공수 전환이 매끄럽습니다.'
+      },
+      '4-3-3': {
+        title: '공격적이고 압박에 강한 포메이션',
+        overview: '전방 3명(LW-ST-RW)이 공격을 주도하며, 측면과 중앙을 모두 넓게 활용합니다.',
+        attack: [
+          ['ST (원톱)', '센터백 사이에서 패스를 받아 윙어와 연계하고, 크로스가 올라올 때 골문 앞으로 침투합니다.'],
+          ['LW / RW (윙어)', '터치라인에 바짝 붙어 경기장 폭을 넓힌 뒤, 중앙으로 쇄도하거나 크로스를 올립니다.'],
+          ['CM (2명)', '양쪽 하프스페이스(중앙과 측면 사이)로 전진해 윙어·풀백과 3자 패스를 주고받습니다.'],
+          ['CDM (원 볼란치 1명)', '양쪽 풀백(LB/RB)이 올라갈 때 센터백 사이로 내려와 스리백(라 볼피아나)처럼 후방 빌드업을 돕습니다.']
+        ],
+        defense: [
+          '전방 3명이 상대 수비수의 패스 길을 1차로 압박합니다.',
+          '공을 뺏기면 양쪽 CM이 빠르게 내려와 중앙 공간을 메우며 4-1-4-1 형태로 전환합니다.'
+        ],
+        tip: 'CDM 한 명이 넓은 공간을 혼자 커버해야 하므로, 수비력과 위치 선정이 좋은 선수를 배치하는 것이 중요합니다.'
+      },
+      '4-4-2': {
+        title: '단순하고 이해하기 쉬운 두 줄 수비',
+        overview: '포메이션 구조가 직관적이라 발을 오래 맞추지 않은 팀이나 용병이 많을 때 효과적입니다.',
+        attack: [
+          ['LS / RS (투톱)', '한 명은 발밑으로 내려와 공을 받아주고(연계), 다른 한 명은 수비 뒷공간으로 달려 나갑니다(침투).'],
+          ['LM / RM (측면 미드필더)', '측면을 빠르게 돌파해 투톱을 향해 얼리 크로스나 컷백을 시도합니다.'],
+          ['LCM / RCM (중앙 미드필더)', '두 명이 번갈아 가며 전진합니다. 한 명이 공격에 가담하면 다른 한 명은 반드시 뒤를 지킵니다.']
+        ],
+        defense: [
+          '수비수 4명과 미드필더 4명이 촘촘한 두 줄(4-4)을 유지하며 좌우로 함께 움직입니다(셔틀 수비).',
+          '투톱은 상대 센터백에게 압박을 가해 롱볼을 유도합니다.'
+        ],
+        tip: '중원이 2명뿐이라 상대가 3명을 두면 밀릴 수 있습니다. 측면 미드필더(LM/RM)가 수비 시 안으로 좁혀 도와주는 움직임이 중요합니다.'
+      },
+      '3-5-2': {
+        title: '중원 장악과 측면 기동력 중심',
+        overview: '수비수 3명(CB 3명)이 중앙을 단단히 지키고, 중원에 5명을 두어 패스 플레이로 경기를 풀어가는 포메이션입니다.',
+        attack: [
+          ['LWB / RWB (윙백)', '사실상 윙어처럼 높게 전진해 측면 공격과 크로스를 전담합니다.'],
+          ['CAM / CDM (중앙 미드필더)', 'CAM은 투톱 바로 뒤에서 짧은 패스로 상대 중앙을 뚫고, 두 CDM은 공격 지원과 후방 보호를 나누어 중원의 수적 우위를 활용합니다.'],
+          ['LCB / RCB (좌우 센터백)', '윙백이 올라간 뒤 비어 있는 측면 공간을 커버하거나 오버래핑을 지원합니다.']
+        ],
+        defense: [
+          '공을 잃으면 양쪽 윙백(LWB/RWB)이 수비 라인까지 내려와 5-3-2 파이브백을 형성합니다.',
+          '상대가 중앙으로 들어오기 어려워져 자연스럽게 측면으로 몰리게 됩니다.'
+        ],
+        tip: '윙백(LWB/RWB)의 체력 소모가 크므로, 쿼터마다 체력이 좋은 선수로 교대해 주는 것이 좋습니다.'
+      }
+    };
+
     function createEmptyState() {
       return {
         players: [],
@@ -532,7 +678,7 @@
       document.getElementById('formationSelect').value = state.formation;
       document.getElementById('rosterSearchInput').value = '';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
-      [closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      [closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
@@ -1294,6 +1440,44 @@
       }, 1000);
     }
 
+    function renderFormationGuide(formation) {
+      const key = Object.hasOwn(FORMATION_GUIDES, formation) ? formation : '4-2-3-1';
+      const guide = FORMATION_GUIDES[key];
+      document.querySelectorAll('#formationHelpTabs [data-guide-formation]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.guideFormation === key));
+      });
+      const content = document.getElementById('formationHelpContent');
+      content.innerHTML = `
+        <section class="formation-help-overview">
+          <h3>${escapeHtml(key)} · ${escapeHtml(guide.title)}</h3>
+          <p>${escapeHtml(guide.overview)}</p>
+        </section>
+        <section class="formation-help-section">
+          <h4>공격 시 움직임</h4>
+          <ul>${guide.attack.map(([role, text]) => `<li><strong>${escapeHtml(role)}:</strong> ${escapeHtml(text)}</li>`).join('')}</ul>
+        </section>
+        <section class="formation-help-section is-defense">
+          <h4>수비 시 움직임</h4>
+          <ul>${guide.defense.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul>
+        </section>
+        <section class="formation-help-tip">
+          <h4>조기축구 팁</h4>
+          <p>${escapeHtml(guide.tip)}</p>
+        </section>`;
+      content.scrollTop = 0;
+    }
+
+    function openFormationHelp() {
+      const dialog = document.getElementById('formationHelpDialog');
+      renderFormationGuide(state.formation);
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function closeFormationHelp() {
+      const dialog = document.getElementById('formationHelpDialog');
+      if (dialog.open) dialog.close();
+    }
+
     function openPlayerModal(pid = null) {
       const existing = pid ? getPlayerById(pid) : null;
       document.getElementById('modalTitle').textContent = existing ? '선수 정보 수정' : '새 선수 / 용병 등록';
@@ -1434,6 +1618,13 @@
       document.getElementById('navMatchesBtn').addEventListener('click', () => switchMainTab('matches'));
 
       document.getElementById('formationSelect').addEventListener('change', e => { state.formation = e.target.value; aiOptimizeLineup(false); });
+      document.getElementById('formationHelpBtn').addEventListener('click', openFormationHelp);
+      document.getElementById('closeFormationHelpBtn').addEventListener('click', closeFormationHelp);
+      document.getElementById('formationHelpOkBtn').addEventListener('click', closeFormationHelp);
+      document.getElementById('formationHelpTabs').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-guide-formation]');
+        if (btn) renderFormationGuide(btn.dataset.guideFormation);
+      });
       document.getElementById('quarterPrevBtn').addEventListener('click', () => { if (state.quarter > 1) { state.quarter--; saveState(); renderAll(); } });
       document.getElementById('quarterNextBtn').addEventListener('click', () => { state.quarter++; saveState(); renderAll(); });
       document.getElementById('presetMatchBtn').addEventListener('click', () => setTimerPreset('match', 25));

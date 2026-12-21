@@ -95,8 +95,8 @@
         <div class="flex items-center gap-1.5 flex-wrap">
           <button id="installHeaderBtn" type="button" class="app-install-btn px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">앱 설치</button>
           <button id="openPwModalBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">비번 변경</button>
-          <button id="exportJsonBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold" style="display:none">백업</button>
-          <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer" style="display:none">
+          <button id="exportJsonBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">백업</button>
+          <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
             복원<input id="importJsonInput" type="file" accept=".json" class="hidden" />
           </label>
           <button id="lockAppBtn" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">잠금</button>
@@ -143,7 +143,7 @@
       <!-- 피치 섹션 -->
       <section class="lg:col-span-7 flex flex-col gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <button id="autoSelectBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-bold">출석순 자동 선발 (11)</button>
+          <button id="autoSelectBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-bold" title="미출전 우선, 이후 순환 대기열 순서">순환 자동 선발 (11)</button>
           <button id="aiOptimizeBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">AI 포지션 배치</button>
           <button id="confirmQuarterBtn" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">현재 쿼터 확정 &amp; 다음</button>
         </div>
@@ -434,6 +434,7 @@
         lineup: {},
         selectedIds: [],
         previousGkId: null,
+        rotationQueue: [],
         attendanceLogs: [],
         matches: [],
         matchEvents: []
@@ -599,14 +600,19 @@
       };
       const [pRes, msRes, attRes, mRes, evRes] = await Promise.all([
         readRows('clema_players'),
-        supabaseClient.from('clema_match_state').select('*').eq('id', 1).maybeSingle(),
+        supabaseClient.from('clema_match_state').select('id,formation,quarter,lineup,selected_ids,previous_gk_id,rotation_queue').eq('id', 1).maybeSingle(),
         readRows('clema_attendance_logs'),
         readRows('clema_matches'),
         readRows('clema_match_events')
       ]);
       if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
       const firstErr = [pRes.error, msRes.error, attRes.error, mRes.error, evRes.error].find(Boolean);
-      if (firstErr) throw firstErr;
+      if (firstErr) {
+        if (msRes.error && /rotation_queue/i.test(msRes.error.message || '') && ['42703', 'PGRST204'].includes(msRes.error.code)) {
+          throw new Error('Supabase SQL Editor에서 rotation_queue_migration.sql을 먼저 실행하세요.');
+        }
+        throw firstErr;
+      }
       const remote = createEmptyState();
       remote.players = (pRes.data || []).map(r => ({
         id: r.id, name: r.name, pos: r.pos, stats: r.stats,
@@ -619,6 +625,7 @@
         remote.lineup = msRes.data.lineup || {};
         remote.selectedIds = msRes.data.selected_ids || [];
         remote.previousGkId = msRes.data.previous_gk_id || null;
+        remote.rotationQueue = msRes.data.rotation_queue;
       }
       remote.attendanceLogs = (attRes.data || []).map(r => ({
         id: r.id, matchDate: r.match_date, playerId: r.player_id, status: !!r.status
@@ -630,6 +637,7 @@
       remote.matchEvents = (evRes.data || []).map(r => ({
         id: r.id, matchId: r.match_id, playerId: r.player_id, eventType: r.event_type
       }));
+      normalizeRotationQueue(remote);
       state = remote;
       syncedAttendance = new Map(remote.attendanceLogs.map(row => [row.id, attendanceFingerprint(row)]));
       document.getElementById('formationSelect').value = state.formation;
@@ -707,7 +715,8 @@
         console.error('[Supabase login]', err);
         try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch {}
         clearPrivateState();
-        showAuthError('로그인 또는 DB 조회 실패: 비밀번호, 관리자 계정 및 RLS 정책을 확인하세요.');
+        showAuthError(err.message?.includes('rotation_queue_migration.sql') ? err.message :
+          '로그인 또는 DB 조회 실패: 비밀번호, 관리자 계정 및 RLS 정책을 확인하세요.');
       } finally {
         document.getElementById('authPasswordInput').value = '';
         setAuthBusy(false);
@@ -732,7 +741,8 @@
       await upsert('clema_match_state', {
         id: 1, formation: snapshot.formation, quarter: snapshot.quarter,
         lineup: snapshot.lineup, selected_ids: snapshot.selectedIds,
-        previous_gk_id: snapshot.previousGkId, updated_at: new Date().toISOString()
+        previous_gk_id: snapshot.previousGkId, rotation_queue: snapshot.rotationQueue,
+        updated_at: new Date().toISOString()
       });
       // 신규/수정된 출석 기록만 저장한다. 다른 작업에서 오래된 출석 데이터를 재등록하지 않는다.
       const changedAttendance = snapshot.attendanceLogs.filter(l =>
@@ -754,6 +764,7 @@
 
     // 순차 저장: 이전 스냅샷이 늦게 도착하여 새 데이터나 삭제된 데이터를 덮는 일을 줄인다.
     function saveState() {
+      normalizeRotationQueue();
       if (!isSupabaseConnected || !supabaseClient) return Promise.resolve(false);
       const snapshot = JSON.parse(JSON.stringify(state));
       const epoch = authEpoch;
@@ -877,7 +888,9 @@
           !data.matches.every(m => m && typeof m.id === 'string' && typeof m.matchDate === 'string' && typeof m.opponent === 'string' && Number.isInteger(m.ourScore) && Number.isInteger(m.oppScore)) ||
           !data.attendanceLogs.every(l => l && typeof l.id === 'string' && typeof l.matchDate === 'string' && typeof l.playerId === 'string') ||
           !data.matchEvents.every(e => e && typeof e.id === 'string' && typeof e.playerId === 'string' && typeof e.matchId === 'string' && ['goal', 'assist'].includes(e.eventType))) throw new Error('백업 데이터 형식 오류');
-      return Object.fromEntries(Object.keys(createEmptyState()).map(key => [key, data[key] ?? createEmptyState()[key]]));
+      const restored = Object.fromEntries(Object.keys(createEmptyState()).map(key => [key, data[key] ?? createEmptyState()[key]]));
+      normalizeRotationQueue(restored);
+      return restored;
     }
 
     function getNextArrivalOrder() {
@@ -967,24 +980,51 @@
       renderAll();
     }
 
+    // 출석 순으로 초기화하고 신규/재출석 선수는 맨 뒤에 추가한다.
+    // 저장된 기존 대기 순서는 유지하되 결석/삭제/중복 ID는 제거한다.
+    function normalizeRotationQueue(target = state) {
+      const present = target.players.filter(p => p.present)
+        .sort((a, b) => (a.arrivalOrder ?? Infinity) - (b.arrivalOrder ?? Infinity));
+      const allowed = new Set(present.map(p => p.id));
+      const seen = new Set();
+      const queue = [];
+      for (const id of Array.isArray(target.rotationQueue) ? target.rotationQueue : []) {
+        if (allowed.has(id) && !seen.has(id)) { queue.push(id); seen.add(id); }
+      }
+      for (const p of present) {
+        if (!seen.has(p.id)) { queue.push(p.id); seen.add(p.id); }
+      }
+      target.rotationQueue = queue;
+      return queue;
+    }
+
+    // 이전 쿼터 GK와 현재 지정 GK는 기존 우선권을 유지한다.
+    // 0회 출전자는 출석 순서로 우선 선발하고, 1회 이상은 누적 횟수를 비교하지 않는다.
+    function selectRotationIds() {
+      const queue = normalizeRotationQueue();
+      const byId = new Map(state.players.map(p => [p.id, p]));
+      const eligible = new Set(queue);
+      const gkPriority = [...new Set([state.previousGkId, getCurrentGkId()])]
+        .filter(id => eligible.has(id));
+      const reserved = new Set(gkPriority);
+      const remaining = queue.filter(id => !reserved.has(id));
+      const firstTimers = remaining.filter(id => (byId.get(id).quartersPlayed || 0) === 0)
+        .sort((a, b) => (byId.get(a).arrivalOrder ?? Infinity) - (byId.get(b).arrivalOrder ?? Infinity));
+      const experienced = remaining.filter(id => (byId.get(id).quartersPlayed || 0) > 0);
+      return [...gkPriority, ...firstTimers, ...experienced].slice(0, 11);
+    }
+
+    // 쿼터 확정 시에만 실제 출전자를 기존 상대 순서대로 맨 뒤로 보낸다.
+    function advanceRotationQueue(playedIds) {
+      const queue = normalizeRotationQueue();
+      const played = new Set(playedIds);
+      state.rotationQueue = [...queue.filter(id => !played.has(id)), ...queue.filter(id => played.has(id))];
+    }
+
     function autoSelectRotation(notify = true) {
-      const present = state.players.filter(p => p.present);
-      const selected = [];
-      if (state.previousGkId && present.some(p => p.id === state.previousGkId)) {
-        selected.push(state.previousGkId);
-      }
-      const rest = present
-        .filter(p => !selected.includes(p.id))
-        .sort((a, b) => (a.quartersPlayed - b.quartersPlayed) || ((a.arrivalOrder || 999) - (b.arrivalOrder || 999)));
-      for (const p of rest) {
-        if (selected.length >= 11) break;
-        selected.push(p.id);
-      }
-      state.selectedIds = selected;
+      state.selectedIds = selectRotationIds();
       aiOptimizeLineup(false);
-      saveState();
-      renderAll();
-      if (notify) showToast(`출석/로테이션 기준으로 ${selected.length}명을 자동 선발했습니다.`, 'success');
+      if (notify) showToast(`미출전 우선/순환 기준으로 ${state.selectedIds.length}명을 자동 선발했습니다.`, 'success');
     }
 
     function calcSlotScore(player, slot) {
@@ -1007,11 +1047,7 @@
       // 현재 선발 풀이 비어 있으면 출석 선수에서 최대 11명 보충
       let poolIds = (state.selectedIds || []).filter(id => presentIds.has(id) && getPlayerById(id));
       if (poolIds.length === 0) {
-        poolIds = state.players
-          .filter(p => p.present)
-          .sort((a, b) => (a.quartersPlayed - b.quartersPlayed) || ((a.arrivalOrder || 999) - (b.arrivalOrder || 999)))
-          .slice(0, 11)
-          .map(p => p.id);
+        poolIds = selectRotationIds();
         state.selectedIds = [...poolIds];
       }
 
@@ -1020,7 +1056,7 @@
 
       // 1) GK는 기존 수동 지정이 출석/선발 풀에 있으면 유지, 없으면 풀 내 GK 점수 1위 배정
       const currentGk = getCurrentGkId();
-      if (currentGk && presentIds.has(currentGk) && getPlayerById(currentGk)) {
+      if (currentGk && poolIds.includes(currentGk)) {
         newLineup['GK'] = currentGk;
         used.add(currentGk);
       } else {
@@ -1063,20 +1099,20 @@
     }
 
     function confirmCurrentQuarter() {
-      const onPitchIds = Object.values(state.lineup).filter(Boolean);
+      const onPitchIds = [...new Set(Object.values(state.lineup))]
+        .filter(id => id && getPlayerById(id)?.present);
       if (onPitchIds.length === 0) { showToast('먼저 선수를 배치하세요.', 'warn'); return; }
       const today = getTodayISO();
       onPitchIds.forEach(id => {
         const p = getPlayerById(id);
         if (p) { p.quartersPlayed += 1; setAttendanceForDate(p.id, today, true); }
       });
+      advanceRotationQueue(onPitchIds);
       state.previousGkId = getCurrentGkId();
       state.quarter += 1;
       delete state.lineup['GK'];
       autoSelectRotation(false);
-      saveState();
-      renderAll();
-      showToast(`${state.quarter - 1}Q 확정 완료! 이전 GK 자동 선발 적용`, 'success');
+      showToast(`${state.quarter - 1}Q 확정 완료! 다음 쿼터 순환 선발 적용`, 'success');
     }
 
     function renderPitch() {
@@ -1418,7 +1454,7 @@
       });
       document.getElementById('resetDayBtn').addEventListener('click', () => {
         state.players.forEach(p => { p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0; });
-        state.quarter = 1; state.selectedIds = []; state.lineup = {}; state.previousGkId = null;
+        state.quarter = 1; state.selectedIds = []; state.lineup = {}; state.previousGkId = null; state.rotationQueue = [];
         saveState(); renderAll();
       });
 

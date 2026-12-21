@@ -278,7 +278,7 @@
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between text-xs">
           <span class="text-slate-400">선발: <strong id="selectedCountLabel" class="text-white">0</strong>/11 · 이전 쿼터 GK: <strong id="prevGkLabel" class="text-amber-300">없음</strong></span>
-          <span class="text-slate-400">팀 평균 OVR: <strong id="teamOvrLabel" class="text-emerald-400">0.0</strong></span>
+          <span class="text-slate-400">팀 평균 OVR: <strong id="teamOvrLabel" class="text-emerald-400">0.0</strong><span class="text-slate-500"> / 10</span></span>
         </div>
       </section>
 
@@ -439,7 +439,11 @@
             <input id="playerMercenaryCheckbox" type="checkbox" class="rounded" /> 용병
           </label>
         </div>
-        <div id="statSlidersContainer" class="space-y-2 pt-1"></div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-xs font-bold text-slate-300">선수 능력치</span>
+          <span class="text-[10px] text-slate-400">1~10점</span>
+        </div>
+        <div id="statSlidersContainer" class="space-y-2"></div>
         <div class="flex gap-2 pt-2">
           <button type="button" id="cancelModalBtn" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">취소</button>
           <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">저장</button>
@@ -577,6 +581,8 @@
     const SUPABASE_CONFIG_KEY = 'clema_fc_supabase_cfg_v1';
     const AUTH_STORAGE_KEY = 'clema-fc-auth-v2';
 
+    const STAT_MAX = 10;
+    const DEFAULT_PLAYER_STATS = Object.freeze({ spd: 6, pas: 6, def: 6, sht: 6, gk: 2, sta: 6 });
     const STAT_META = [
       { key: 'spd', label: '스피드(SPD)', color: 'accent-sky-400' },
       { key: 'pas', label: '패스(PAS)', color: 'accent-emerald-400' },
@@ -585,6 +591,11 @@
       { key: 'gk',  label: '키퍼(GK)',  color: 'accent-amber-400' },
       { key: 'sta', label: '체력(STA)', color: 'accent-teal-400' },
     ];
+
+    function isValidPlayerStats(stats, max = STAT_MAX) {
+      return !!stats && typeof stats === 'object' && !Array.isArray(stats) &&
+        STAT_META.every(({ key }) => Number.isInteger(stats[key]) && stats[key] >= 1 && stats[key] <= max);
+    }
 
     const POS_ROLE_MAP = {
       ST: 'FWD', LW: 'FWD', RW: 'FWD', FWD: 'FWD',
@@ -765,6 +776,7 @@
     function createEmptyState() {
       return {
         players: [],
+        statsScale: STAT_MAX,
         formation: '4-2-3-1',
         quarter: 1,
         lineup: {},
@@ -952,7 +964,12 @@
         return { data: rows };
       };
       const [pRes, msRes, attRes, mRes, evRes, appRes] = await Promise.all([
-        readRows('clema_players'),
+        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,is_mercenary').catch(err => {
+          if (['42703','PGRST204'].includes(err.code) && /stats_scale/i.test(err.message || '')) {
+            throw new Error('Supabase SQL Editor에서 player_stats_10_migration.sql을 먼저 실행하세요.');
+          }
+          throw err;
+        }),
         supabaseClient.from('clema_match_state').select('id,formation,quarter,lineup,selected_ids,previous_gk_id,rotation_queue,last_quarter_undo,today_opponents').eq('id', 1).maybeSingle(),
         readRows('clema_attendance_logs', 'id,match_date,player_id,status,checked_in_at,check_in_quarter,check_in_order').catch(err => {
           if (['42703','PGRST204'].includes(err.code)) {
@@ -984,11 +1001,17 @@
         throw firstErr;
       }
       const remote = createEmptyState();
-      remote.players = (pRes.data || []).map(r => ({
-        id: r.id, name: r.name, pos: r.pos, stats: r.stats,
-        present: !!r.present, arrivalOrder: r.arrival_order,
-        quartersPlayed: r.quarters_played || 0, isMercenary: !!r.is_mercenary
-      }));
+      remote.players = (pRes.data || []).map(r => {
+        if (r.stats_scale !== STAT_MAX) {
+          throw new Error('Supabase SQL Editor에서 player_stats_10_migration.sql을 먼저 실행하세요.');
+        }
+        if (!isValidPlayerStats(r.stats)) throw new Error('선수 능력치에 1~10 사이 정수가 아닌 값이 있습니다. DB를 확인하세요.');
+        return {
+          id: r.id, name: r.name, pos: r.pos, stats: r.stats,
+          present: !!r.present, arrivalOrder: r.arrival_order,
+          quartersPlayed: r.quarters_played || 0, isMercenary: !!r.is_mercenary
+        };
+      });
       if (msRes.data) {
         remote.formation = Object.hasOwn(FORMATIONS, msRes.data.formation) ? msRes.data.formation : '4-2-3-1';
         remote.quarter = msRes.data.quarter || 1;
@@ -1112,8 +1135,11 @@
         const { error } = await supabaseClient.from(table).upsert(rows);
         if (error) throw error;
       };
+      if (snapshot.statsScale !== STAT_MAX || snapshot.players.some(p => !isValidPlayerStats(p.stats))) {
+        throw new Error('잘못된 선수 능력치입니다. 저장을 중단합니다.');
+      }
       await upsert('clema_players', snapshot.players.map(p => ({
-        id: p.id, name: p.name, pos: p.pos, stats: p.stats,
+        id: p.id, name: p.name, pos: p.pos, stats: p.stats, stats_scale: STAT_MAX,
         present: !!p.present, arrival_order: p.arrivalOrder || null,
         quarters_played: p.quartersPlayed || 0, is_mercenary: !!p.isMercenary
       })));
@@ -1275,14 +1301,21 @@
       if (!data || typeof data !== 'object' || !['players', 'matches', 'attendanceLogs', 'matchEvents', 'selectedIds'].every(k => Array.isArray(data[k])) ||
           !Object.hasOwn(FORMATIONS, data.formation) || !data.lineup || typeof data.lineup !== 'object' || Array.isArray(data.lineup) ||
           !Number.isInteger(data.quarter) || data.quarter < 1) throw new Error('백업 파일 형식 오류');
-      if (!data.players.every(p => p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.pos === 'string' && p.stats &&
-          STAT_META.every(m => Number.isInteger(p.stats[m.key]) && p.stats[m.key] >= 1 && p.stats[m.key] <= 5) &&
+      const backupScale = data.statsScale ?? 5;
+      if (![5, STAT_MAX].includes(backupScale)) throw new Error('백업 능력치 기준 오류');
+      if (!data.players.every(p => p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.pos === 'string' &&
+          isValidPlayerStats(p.stats, backupScale) &&
           Number.isInteger(p.quartersPlayed || 0) && (p.arrivalOrder == null || Number.isInteger(p.arrivalOrder))) ||
           !data.matches.every(m => m && typeof m.id === 'string' && typeof m.matchDate === 'string' && typeof m.opponent === 'string' && Number.isInteger(m.ourScore) && Number.isInteger(m.oppScore)) ||
           !data.attendanceLogs.every(l => l && typeof l.id === 'string' && typeof l.matchDate === 'string' && typeof l.playerId === 'string') ||
           !data.matchEvents.every(e => e && typeof e.id === 'string' && typeof e.playerId === 'string' && typeof e.matchId === 'string' && ['goal', 'assist'].includes(e.eventType))) throw new Error('백업 데이터 형식 오류');
       const restored = Object.fromEntries(Object.keys(createEmptyState()).map(key => [key, data[key] ?? createEmptyState()[key]]));
       if (!Array.isArray(restored.appearances)) throw new Error('출전 이력 형식 오류');
+      if (backupScale === 5) {
+        restored.players = restored.players.map(p => ({ ...p, stats: { ...p.stats,
+          ...Object.fromEntries(STAT_META.map(({ key }) => [key, p.stats[key] * 2])) } }));
+      }
+      restored.statsScale = STAT_MAX;
       normalizeRotationQueue(restored);
       return restored;
     }
@@ -1450,15 +1483,16 @@
     }
 
     function calcSlotScore(player, slot) {
-      const s = player.stats || { spd: 3, pas: 3, def: 3, sht: 3, gk: 1, sta: 3 };
+      const s = player.stats || DEFAULT_PLAYER_STATS;
       let base = 0;
       if (slot.type === 'GK') base = s.gk * 3.0;
       else if (slot.type === 'DEF') base = s.def * 2.2 + s.sta * 1.1 + s.spd * 0.8 + s.pas * 0.6;
       else if (slot.type === 'MID') base = s.pas * 2.0 + s.sta * 1.4 + s.def * 0.9 + s.spd * 0.8;
       else base = s.sht * 2.0 + s.spd * 1.6 + s.pas * 0.8 + s.sta * 0.7;
 
-      if (player.pos === slot.label) base += 5.0;
-      else if (POS_ROLE_MAP[player.pos] === slot.type) base += 2.5;
+      // 능력치가 5점 → 10점 기준으로 두 배 증가했으므로 포지션 가산점도 두 배로 유지한다.
+      if (player.pos === slot.label) base += 10.0;
+      else if (POS_ROLE_MAP[player.pos] === slot.type) base += 5.0;
       return base;
     }
 
@@ -2342,13 +2376,13 @@
       document.getElementById('playerNameInput').value = existing ? existing.name : '';
       document.getElementById('playerPosSelect').value = existing ? existing.pos : 'CM';
       document.getElementById('playerMercenaryCheckbox').checked = !!(existing && existing.isMercenary);
-      const stats = existing ? existing.stats : { spd: 3, pas: 3, def: 3, sht: 3, gk: 1, sta: 3 };
+      const stats = existing ? existing.stats : DEFAULT_PLAYER_STATS;
       const container = document.getElementById('statSlidersContainer');
       container.innerHTML = STAT_META.map(meta => `
         <label class="flex items-center justify-between gap-2 text-xs">
           <span class="w-24 text-slate-300 font-semibold">${meta.label}</span>
-          <input type="range" min="1" max="5" value="${escapeHtml(stats[meta.key])}" data-stat="${meta.key}" class="flex-1 ${meta.color}" />
-          <span id="sv_${meta.key}" class="w-4 text-right font-mono text-white">${escapeHtml(stats[meta.key])}</span>
+          <input type="range" min="1" max="${STAT_MAX}" step="1" value="${escapeHtml(stats[meta.key])}" data-stat="${meta.key}" class="flex-1 ${meta.color}" />
+          <span id="sv_${meta.key}" class="w-8 shrink-0 text-right font-mono text-white">${escapeHtml(stats[meta.key])}</span>
         </label>`).join('');
       container.querySelectorAll('input[type="range"]').forEach(inp => {
         inp.addEventListener('input', e => { document.getElementById(`sv_${e.target.dataset.stat}`).textContent = e.target.value; });
@@ -2371,7 +2405,7 @@
       document.getElementById('gkPickerList').innerHTML = list.map(p => `
         <button data-pick-gk="${escapeHtml(p.id)}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl border ${curGk === p.id ? 'bg-amber-500/20 border-amber-400' : 'bg-slate-950 border-slate-800'} text-xs">
           <span class="font-bold text-white">${escapeHtml(p.name)}</span>
-          <span class="font-mono text-amber-300">GK ${escapeHtml(p.stats.gk)}</span>
+          <span class="font-mono text-amber-300">GK ${escapeHtml(p.stats.gk)}/${STAT_MAX}</span>
         </button>`).join('');
       document.getElementById('gkPickerList').querySelectorAll('button[data-pick-gk]').forEach(b => {
         b.addEventListener('click', () => { assignManualGK(b.dataset.pickGk); closeGkPickerModal(); });
@@ -2647,7 +2681,8 @@
         const pos = document.getElementById('playerPosSelect').value;
         const isMercenary = document.getElementById('playerMercenaryCheckbox').checked;
         const stats = {};
-        document.querySelectorAll('#statSlidersContainer input[type="range"]').forEach(inp => { stats[inp.dataset.stat] = parseInt(inp.value, 10); });
+        document.querySelectorAll('#statSlidersContainer input[type="range"]').forEach(inp => { stats[inp.dataset.stat] = Number(inp.value); });
+        if (!isValidPlayerStats(stats)) { showToast('능력치는 1~10 사이 정수로 입력하세요.', 'warn'); return; }
         if (editId) {
           const p = getPlayerById(editId);
           if (p) { p.name = name; p.pos = pos; p.isMercenary = isMercenary; p.stats = stats; }

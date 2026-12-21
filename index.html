@@ -250,13 +250,19 @@
           <button id="undoQuarterBtn" disabled class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/40 text-rose-300 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed" title="마지막으로 확정한 한 쿼터만 취소할 수 있습니다.">최근 쿼터 확정 취소</button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2">
-          <label for="appearanceMatchSelect" class="text-xs font-bold text-slate-300 shrink-0">출전 기록 경기</label>
-          <select id="appearanceMatchSelect" class="flex-1 min-w-[135px] bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white">
-            <option value="">오늘 날짜로 기록 (상대 미연결)</option>
-          </select>
-          <span class="text-[10px] text-slate-400">선택 사항 · 나중에 경기 연결 가능</span>
-        </div>
+        <details id="todayOpponentsPanel" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5">
+          <summary class="cursor-pointer text-xs font-bold text-slate-200">
+            <span id="todayOpponentsTitle">오늘 상대팀</span>
+          </summary>
+          <div class="mt-3 space-y-2">
+            <form id="todayOpponentForm" class="flex items-center gap-2">
+              <input id="todayOpponentInput" type="text" maxlength="80" required placeholder="상대팀 이름" aria-label="오늘 상대팀 이름" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              <button type="submit" class="shrink-0 px-3 py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">+ 추가</button>
+            </form>
+            <div id="todayOpponentsList" class="flex flex-wrap gap-2"></div>
+            <p class="text-[10px] text-slate-400">오늘 등록한 팀은 경기 기록 등록 시 선택할 수 있습니다.</p>
+          </div>
+        </details>
         <details id="nextQuarterPreview" class="bg-slate-900 border border-slate-700 rounded-2xl p-3">
           <summary class="cursor-pointer text-sm font-bold text-emerald-300">
             <span id="nextQuarterPreviewTitle">다음 쿼터 선발 미리보기</span>
@@ -505,7 +511,13 @@
       <form id="matchForm" class="space-y-2.5">
         <input id="editMatchId" type="hidden" />
         <input id="matchDateInput" type="date" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
-        <input id="matchOpponentInput" type="text" placeholder="상대팀 이름" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div id="matchTodayOpponentSection" class="hidden">
+          <label for="matchTodayOpponentSelect" class="block mb-1 text-xs font-bold text-slate-300">오늘 등록된 상대팀</label>
+          <select id="matchTodayOpponentSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="">상대팀 선택</option>
+          </select>
+        </div>
+        <input id="matchOpponentInput" type="text" placeholder="상대팀 이름 (직접 입력 가능)" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
         <div class="flex gap-2">
           <input id="matchOurScoreInput" type="number" min="0" value="0" class="w-1/2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" placeholder="우리 득점" />
           <input id="matchOppScoreInput" type="number" min="0" value="0" class="w-1/2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" placeholder="상대 득점" />
@@ -760,6 +772,7 @@
         previousGkId: null,
         rotationQueue: [],
         lastQuarterUndo: null,
+        todayOpponents: null,
         attendanceLogs: [],
         matches: [],
         matchEvents: [],
@@ -786,7 +799,6 @@
     let swapSlotId = null;
     let activeEventMatchId = null;
     let activeRecordPlayerId = null;
-    let selectedAppearanceMatchId = null;
     let activeAppearanceLinkMatchId = null;
     let timerMode = 'match';
     let timerSeconds = 25 * 60;
@@ -861,7 +873,6 @@
       syncedAttendance.clear();
       syncedAppearances.clear();
       activeRecordPlayerId = null;
-      selectedAppearanceMatchId = null;
       activeSeasonYear = getTodayISO().slice(0,4);
       activeQuarterRecordsDate = getTodayISO();
       document.getElementById('attendanceDateInput').value = getTodayISO();
@@ -942,7 +953,7 @@
       };
       const [pRes, msRes, attRes, mRes, evRes, appRes] = await Promise.all([
         readRows('clema_players'),
-        supabaseClient.from('clema_match_state').select('id,formation,quarter,lineup,selected_ids,previous_gk_id,rotation_queue,last_quarter_undo').eq('id', 1).maybeSingle(),
+        supabaseClient.from('clema_match_state').select('id,formation,quarter,lineup,selected_ids,previous_gk_id,rotation_queue,last_quarter_undo,today_opponents').eq('id', 1).maybeSingle(),
         readRows('clema_attendance_logs', 'id,match_date,player_id,status,checked_in_at,check_in_quarter,check_in_order').catch(err => {
           if (['42703','PGRST204'].includes(err.code)) {
             throw new Error('Supabase SQL Editor에서 attendance_checkin_migration.sql을 먼저 실행하세요.');
@@ -967,6 +978,9 @@
         if (msRes.error && /last_quarter_undo/i.test(msRes.error.message || '') && ['42703', 'PGRST204'].includes(msRes.error.code)) {
           throw new Error('Supabase SQL Editor에서 quarter_undo_migration.sql을 먼저 실행하세요.');
         }
+        if (msRes.error && /today_opponents/i.test(msRes.error.message || '') && ['42703', 'PGRST204'].includes(msRes.error.code)) {
+          throw new Error('Supabase SQL Editor에서 today_opponents_migration.sql을 먼저 실행하세요.');
+        }
         throw firstErr;
       }
       const remote = createEmptyState();
@@ -983,6 +997,7 @@
         remote.previousGkId = msRes.data.previous_gk_id || null;
         remote.rotationQueue = msRes.data.rotation_queue;
         remote.lastQuarterUndo = msRes.data.last_quarter_undo || null;
+        remote.todayOpponents = normalizeTodayOpponents(msRes.data.today_opponents);
       }
       remote.attendanceLogs = (attRes.data || []).map(r => ({
         id: r.id, matchDate: r.match_date, playerId: r.player_id, status: !!r.status,
@@ -1121,6 +1136,7 @@
         lineup: snapshot.lineup, selected_ids: snapshot.selectedIds,
         previous_gk_id: snapshot.previousGkId, rotation_queue: snapshot.rotationQueue,
         last_quarter_undo: snapshot.lastQuarterUndo,
+        today_opponents: snapshot.todayOpponents,
         updated_at: new Date().toISOString()
       });
       // 신규/수정된 출석 기록만 저장한다. 다른 작업에서 오래된 출석 데이터를 재등록하지 않는다.
@@ -1141,6 +1157,7 @@
     // 순차 저장: 이전 스냅샷이 늦게 도착하여 새 데이터나 삭제된 데이터를 덮는 일을 줄인다.
     function saveState() {
       normalizeRotationQueue();
+      state.todayOpponents = normalizeTodayOpponents(state.todayOpponents);
       if (!isSupabaseConnected || !supabaseClient) return Promise.resolve(false);
       const snapshot = JSON.parse(JSON.stringify(state));
       const epoch = authEpoch;
@@ -1516,11 +1533,10 @@
     }
 
     function captureQuarterAppearances(today) {
-      const match = state.matches.find(m => m.id === selectedAppearanceMatchId && m.matchDate === today);
       const confirmedAt = new Date().toISOString();
       const confirmationId = crypto.randomUUID();
       return getQuarterAssignments().map(a => ({ ...a, id: confirmationId + ':' + a.playerId, confirmationId,
-        matchDate: today, matchId: match?.id || null, quarter: state.quarter,
+        matchDate: today, matchId: null, quarter: state.quarter,
         formation: state.formation, confirmedAt }));
     }
 
@@ -1582,7 +1598,6 @@
         if (error) throw error;
         if (epoch !== authEpoch) return false;
         swapSlotId = null;
-        selectedAppearanceMatchId = undo.matchId;
         await pullAllFromSupabase(epoch);
         if (epoch !== authEpoch) return false;
         syncFailed = false;
@@ -1771,14 +1786,71 @@
         </div>`).join('') || '<p class="text-xs text-slate-500 text-center py-4">아직 공격포인트 기록이 없습니다.</p>';
     }
 
-    function renderAppearanceMatchSelect() {
-      const select = document.getElementById('appearanceMatchSelect');
-      const today = getTodayISO();
-      const matches = state.matches.filter(m => m.matchDate === today);
-      if (!matches.some(m => m.id === selectedAppearanceMatchId)) selectedAppearanceMatchId = null;
-      select.innerHTML = '<option value="">오늘 날짜로 기록 (상대 미연결)</option>' +
-        matches.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.opponent)} · ${m.ourScore}:${m.oppScore}</option>`).join('');
-      select.value = selectedAppearanceMatchId || '';
+    function renderTodayOpponents() {
+      // 서울 기준 오늘 목록만 조회. 지난 날짜의 정보는 현재 목록에 섞이지 않는다.
+      const teams = getTodayOpponents();
+      const title = document.getElementById('todayOpponentsTitle');
+      const list = document.getElementById('todayOpponentsList');
+      if (title) title.textContent = `오늘 상대팀 (${teams.length})`;
+      if (list) list.innerHTML = teams.length ? teams.map(name =>
+        `<span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-950 border border-slate-700 text-xs text-slate-200 max-w-full"><span class="break-all">${escapeHtml(name)}</span><button type="button" data-remove-opponent="${escapeHtml(name)}" class="shrink-0 text-rose-400 hover:text-rose-300 font-bold px-1" aria-label="${escapeHtml(name)} 삭제">✕</button></span>`
+      ).join('') : '<span class="text-xs text-slate-400">등록된 상대팀 없음</span>';
+      renderMatchTodayOpponentSelect();
+    }
+
+    function normalizeOpponentName(value) {
+      return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+    }
+
+    function normalizeTodayOpponents(data, today = getTodayISO()) {
+      if (!data || data.date !== today || !Array.isArray(data.teams)) return null;
+      const seen = new Set();
+      const teams = [];
+      data.teams.forEach(value => {
+        const name = normalizeOpponentName(value);
+        if (!name || name.length > 80 || seen.has(name.toLowerCase())) return;
+        seen.add(name.toLowerCase());
+        teams.push(name);
+      });
+      return teams.length ? { date: today, teams } : null;
+    }
+
+    function getTodayOpponents() {
+      return normalizeTodayOpponents(state.todayOpponents)?.teams || [];
+    }
+
+    function renderMatchTodayOpponentSelect() {
+      const section = document.getElementById('matchTodayOpponentSection');
+      const select = document.getElementById('matchTodayOpponentSelect');
+      const input = document.getElementById('matchOpponentInput');
+      const date = document.getElementById('matchDateInput');
+      if (!section || !select || !input || !date) return;
+      const teams = date.value === getTodayISO() ? getTodayOpponents() : [];
+      section.classList.toggle('hidden', !teams.length);
+      select.innerHTML = '<option value="">상대팀 선택</option>' + teams.map(name =>
+        `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+      select.value = teams.includes(input.value) ? input.value : '';
+    }
+
+    async function changeTodayOpponent(name, remove = false) {
+      if (!isSupabaseConnected || exclusiveBusy) return false;
+      const normalized = normalizeOpponentName(name);
+      if (!normalized || normalized.length > 80) { showToast('상대팀 이름을 1~80자 이내로 입력하세요.', 'warn'); return false; }
+      let teams = getTodayOpponents();
+      const index = teams.findIndex(team => team.toLowerCase() === normalized.toLowerCase());
+      if (remove) {
+        if (index === -1) { renderTodayOpponents(); return false; }
+        teams.splice(index, 1);
+      } else {
+        if (index !== -1) { showToast('이미 등록된 상대팀입니다.', 'warn'); return false; }
+        teams.push(normalized);
+      }
+      state.todayOpponents = teams.length ? { date: getTodayISO(), teams } : null;
+      const saved = saveState();
+      renderTodayOpponents();
+      const epoch = authEpoch;
+      if (await saved && epoch === authEpoch) showToast(remove ? '오늘 상대팀 목록에서 삭제했습니다.' : '오늘 상대팀을 등록했습니다.', 'success');
+      return true;
     }
 
     function getPlayerRecordYears(playerId) {
@@ -2114,7 +2186,7 @@
 
     function renderAll() {
       renderSeasonSelect();
-      renderAppearanceMatchSelect();
+      renderTodayOpponents();
       renderPitch();
       renderRoster();
       renderAttendanceMatrix();
@@ -2321,6 +2393,7 @@
       document.getElementById('matchOurScoreInput').value = ex ? ex.ourScore : 0;
       document.getElementById('matchOppScoreInput').value = ex ? ex.oppScore : 0;
       document.getElementById('matchNotesInput').value = ex ? (ex.notes || '') : '';
+      renderMatchTodayOpponentSelect();
       const m = document.getElementById('matchModal'); m.classList.remove('hidden'); m.classList.add('flex');
     }
     function closeMatchModal() { const m = document.getElementById('matchModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
@@ -2349,6 +2422,7 @@
       document.getElementById('playerRecordsView').classList.toggle('hidden', tab !== 'records');
       document.getElementById('quarterRecordsView').classList.toggle('hidden', tab !== 'quarters');
       const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn', records: 'navPlayerRecordsBtn', quarters:'navQuarterRecordsBtn' };
+      if (tab === 'tactics' || tab === 'matches') renderTodayOpponents();
       if (tab === 'quarters') renderQuarterRecords();
       if (tab === 'records') renderPlayerRecords();
       Object.entries(map).forEach(([k, id]) => {
@@ -2420,9 +2494,38 @@
         activeRecordPlayerId = e.target.value;
         renderPlayerRecords();
       });
-      document.getElementById('appearanceMatchSelect').addEventListener('change', e => {
-        selectedAppearanceMatchId = e.target.value || null;
+      document.getElementById('todayOpponentForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const input = document.getElementById('todayOpponentInput');
+        const value = input.value;
+        if (await changeTodayOpponent(value) && input.value === value) input.value = '';
       });
+      document.getElementById('todayOpponentsList').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-remove-opponent]');
+        if (btn) changeTodayOpponent(btn.dataset.removeOpponent, true);
+      });
+      document.getElementById('matchDateInput').addEventListener('change', renderMatchTodayOpponentSelect);
+      document.getElementById('matchTodayOpponentSelect').addEventListener('change', e => {
+        const name = e.target.value;
+        if (document.getElementById('matchDateInput').value === getTodayISO() && getTodayOpponents().includes(name)) {
+          document.getElementById('matchOpponentInput').value = name;
+        } else renderMatchTodayOpponentSelect();
+      });
+      document.getElementById('matchOpponentInput').addEventListener('input', () => {
+        const select = document.getElementById('matchTodayOpponentSelect');
+        const name = document.getElementById('matchOpponentInput').value;
+        select.value = getTodayOpponents().includes(name) ? name : '';
+      });
+      // 앱을 계속 띄워두거나 자정 이후 다시 열더라도 오늘 상대팀만 표시한다.
+      let lastOpponentDate = getTodayISO();
+      const refreshTodayOpponentDate = () => {
+        const today = getTodayISO();
+        if (lastOpponentDate === today) return;
+        lastOpponentDate = today;
+        renderTodayOpponents();
+      };
+      document.addEventListener('visibilitychange', refreshTodayOpponentDate);
+      setInterval(refreshTodayOpponentDate, 30000);
       document.getElementById('closeAppearanceLinkBtn').addEventListener('click', closeAppearanceLink);
       document.getElementById('appearanceLinkDialog').addEventListener('close', () => {
         activeAppearanceLinkMatchId = null;
@@ -2494,7 +2597,7 @@
       });
       document.getElementById('resetDayBtn').addEventListener('click', () => {
         state.players.forEach(p => { p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0; });
-        state.quarter = 1; state.selectedIds = []; state.lineup = {}; state.previousGkId = null; state.rotationQueue = []; state.lastQuarterUndo = null; selectedAppearanceMatchId = null;
+        state.quarter = 1; state.selectedIds = []; state.lineup = {}; state.previousGkId = null; state.rotationQueue = []; state.lastQuarterUndo = null;
         saveState(); renderAll();
       });
 
@@ -2619,6 +2722,7 @@
           oppScore: parseInt(document.getElementById('matchOppScoreInput').value, 10) || 0,
           notes: document.getElementById('matchNotesInput').value.trim(),
         };
+        if (!data.opponent) { showToast('상대팀 이름을 입력하세요.', 'warn'); return; }
         if (editId) { const m = state.matches.find(x => x.id === editId); if (m) Object.assign(m, data); }
         else state.matches.push({ id: 'm_' + Date.now(), ...data });
         saveState(); renderAll(); closeMatchModal();

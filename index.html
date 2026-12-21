@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>끌레마 FC</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'] },
+        }
+      }
+    };
+  </script>
+  <style>
+    [hidden] { display: none !important; }
+    #appShell:not([hidden]) { display: contents; }
+    body { background-color: #0b1117; color: #f1f5f9; }
+    .pitch-bg {
+      background: repeating-linear-gradient(0deg, #16422e 0px, #16422e 42px, #1b4f37 42px, #1b4f37 84px);
+      box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
+    }
+    .player-card-pitch {
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .player-card-pitch:hover { transform: translate(-50%, -50%) scale(1.06); z-index: 30; }
+    .player-card-pitch.selected-swap {
+      box-shadow: 0 0 0 3px #facc15, 0 0 18px rgba(250, 204, 21, 0.7);
+      border-color: #facc15;
+      z-index: 40;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 비밀번호 잠금 게이트 -->
+  <div id="authGateOverlay" class="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/95 backdrop-blur-md p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-700/80 rounded-3xl p-6 shadow-2xl space-y-5">
+      <div class="flex flex-col items-center text-center gap-2">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <h2 class="text-lg font-extrabold text-white">끌레마 FC</h2>
+        <p class="text-xs text-slate-400">팀 관계자 전용입니다. 비밀번호를 입력하세요.</p>
+      </div>
+      <form id="authGateForm" class="space-y-3">
+        <input id="authPasswordInput" type="password" autocomplete="current-password" placeholder="비밀번호 입력" required
+          class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-center text-base font-bold tracking-widest text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <p id="authErrorMsg" class="hidden text-xs font-semibold text-rose-400 text-center">로그인에 실패했습니다.</p>
+        <button id="authSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-lg transition">잠금 해제</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="appShell" hidden inert>
+  <!-- 상단 헤더 -->
+  <header class="sticky top-0 z-50 bg-slate-900/95 backdrop-blur border-b border-slate-800 shadow-lg">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400 shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
+              <path d="M2 12h20"></path>
+            </svg>
+          </div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">끌레마 FC</h1>
+            <span id="dbStatusBadge" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0" title="연결 상태"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button id="openPwModalBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">비번 변경</button>
+          <button id="exportJsonBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">백업</button>
+          <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
+            복원<input id="importJsonInput" type="file" accept=".json" class="hidden" />
+          </label>
+          <button id="lockAppBtn" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">잠금</button>
+        </div>
+      </div>
+
+      <!-- 포메이션/쿼터/타이머 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="formationSelect" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white">
+          <option value="4-2-3-1">4-2-3-1</option>
+          <option value="4-3-3">4-3-3</option>
+          <option value="4-4-2">4-4-2</option>
+          <option value="3-5-2">3-5-2</option>
+        </select>
+        <div class="flex items-center bg-slate-950 border border-slate-700 rounded-xl overflow-hidden text-xs font-bold">
+          <button id="quarterPrevBtn" class="px-2.5 py-1.5 hover:bg-slate-800">-</button>
+          <span id="quarterDisplay" class="px-2.5 py-1.5 text-emerald-400">1Q</span>
+          <button id="quarterNextBtn" class="px-2.5 py-1.5 hover:bg-slate-800">+</button>
+        </div>
+        <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1 text-xs">
+          <span id="timerLabel" class="font-bold text-emerald-400">경기</span>
+          <span id="timerDisplay" class="font-mono font-extrabold text-white text-sm">25:00</span>
+          <button id="timerToggleBtn" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">시작</button>
+          <button id="presetMatchBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">25</button>
+          <button id="presetBreakBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">5</button>
+          <button id="timerResetBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">리셋</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 메인 내비게이션 탭 -->
+    <nav class="max-w-7xl mx-auto px-3 sm:px-6 flex gap-1 border-t border-slate-800/80 overflow-x-auto">
+      <button id="navTacticsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-400 border-b-2 border-emerald-400 whitespace-nowrap">전술판 &amp; 라인업</button>
+      <button id="navAttendanceBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">출석 현황</button>
+      <button id="navMatchesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">경기/전적 &amp; 공격포인트</button>
+    </nav>
+  </header>
+
+  <!-- 메인 컨테이너 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4">
+
+    <!-- 1. 전술판 & 라인업 탭 -->
+    <div id="tacticsView" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- 피치 섹션 -->
+      <section class="lg:col-span-7 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="autoSelectBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-bold">출석순 자동 선발 (11)</button>
+          <button id="aiOptimizeBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">AI 포지션 배치</button>
+          <button id="confirmQuarterBtn" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">현재 쿼터 확정 &amp; 다음</button>
+        </div>
+
+        <div id="pitchContainer" class="pitch-bg relative w-full aspect-[4/5] max-h-[680px] rounded-3xl border-2 border-emerald-700/60 overflow-hidden shadow-2xl">
+          <div class="absolute inset-4 border-2 border-white/25 rounded-xl pointer-events-none"></div>
+          <div class="absolute left-4 right-4 top-1/2 border-t-2 border-white/25 pointer-events-none"></div>
+          <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border-2 border-white/25 pointer-events-none"></div>
+          <div id="pitchSlotsLayer" class="absolute inset-0"></div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between text-xs">
+          <span class="text-slate-400">선발: <strong id="selectedCountLabel" class="text-white">0</strong>/11 · 이전 쿼터 GK: <strong id="prevGkLabel" class="text-amber-300">없음</strong></span>
+          <span class="text-slate-400">팀 평균 OVR: <strong id="teamOvrLabel" class="text-emerald-400">0.0</strong></span>
+        </div>
+      </section>
+
+      <!-- 선수 명단 섹션 -->
+      <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-col gap-3 max-h-[820px]">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-extrabold text-white">선수 명단 &amp; 출석 순서</h2>
+          <button id="addPlayerBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 선수/용병</button>
+        </div>
+        <div class="flex gap-2">
+          <input id="rosterSearchInput" type="text" placeholder="이름 검색..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
+          <select id="rosterTypeFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white">
+            <option value="all">전체</option>
+            <option value="member">정회원</option>
+            <option value="mercenary">용병</option>
+          </select>
+        </div>
+        <div class="flex gap-2 text-xs">
+          <button id="checkAllPresentBtn" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">전체 출석</button>
+          <button id="resetDayBtn" class="flex-1 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-bold">당일 초기화</button>
+        </div>
+        <div id="rosterListContainer" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+      </section>
+    </div>
+
+    <!-- 2. 출석 현황 탭 -->
+    <div id="attendanceView" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <input id="attendanceDateInput" type="date" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
+          <button id="addAttendanceDateBtn" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">날짜 추가</button>
+        </div>
+        <div class="flex gap-2">
+          <button id="markAllPresentDateBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 text-xs font-bold">해당일 전체 O</button>
+          <button id="markAllAbsentDateBtn" class="px-3 py-1.5 rounded-xl bg-rose-600/20 text-rose-300 text-xs font-bold">해당일 전체 X</button>
+        </div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead id="attendanceTableHead"></thead>
+          <tbody id="attendanceTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3. 경기/전적 & 공격포인트 탭 -->
+    <div id="matchesView" class="hidden space-y-4">
+      <div id="recordSummaryCards" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-white">경기 기록</h2>
+            <button id="openAddMatchBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 경기 등록</button>
+          </div>
+          <div id="matchesListContainer" class="space-y-2"></div>
+        </section>
+        <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+          <h2 class="text-sm font-extrabold text-white">누적 공격포인트 랭킹 (G+A)</h2>
+          <div id="leaderboardContainer" class="space-y-2"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- 선수 등록/수정 모달 -->
+  <div id="playerModal" class="hidden fixed inset-0 z-[120] items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-extrabold text-white">새 선수 / 용병 등록</h3>
+        <button id="closeModalBtn" class="text-slate-400 hover:text-white font-bold">✕</button>
+      </div>
+      <form id="playerForm" class="space-y-3">
+        <input id="editPlayerId" type="hidden" />
+        <input id="playerNameInput" type="text" placeholder="이름" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        <div class="flex gap-3 items-center">
+          <select id="playerPosSelect" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+            <option>ST</option><option>LW</option><option>RW</option><option>CAM</option><option>CM</option><option>CDM</option><option>LB</option><option>RB</option><option>CB</option><option>GK</option>
+          </select>
+          <label class="flex items-center gap-2 text-xs text-amber-300 font-bold whitespace-nowrap">
+            <input id="playerMercenaryCheckbox" type="checkbox" class="rounded" /> 용병
+          </label>
+        </div>
+        <div id="statSlidersContainer" class="space-y-2 pt-1"></div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" id="cancelModalBtn" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">취소</button>
+          <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 출석 번호 변경/해제 모달 -->
+  <div id="arrivalOrderModal" class="hidden fixed inset-0 z-[130] items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="arrivalModalTitle" class="text-sm font-extrabold text-white">출석 순서 변경</h3>
+        <button id="closeArrivalModalBtn" class="text-slate-400 hover:text-white font-bold">✕</button>
+      </div>
+      <form id="arrivalOrderForm" class="space-y-3">
+        <input id="arrivalPlayerId" type="hidden" />
+        <input id="arrivalOrderInput" type="number" min="1" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-center text-base font-bold text-white" />
+        <div class="flex gap-2">
+          <button type="button" id="uncheckPresentBtn" class="flex-1 py-2 rounded-xl bg-rose-600/20 text-rose-300 text-xs font-bold">출석 해제</button>
+          <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">번호 적용</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- GK 수동 선택 모달 -->
+  <div id="gkPickerModal" class="hidden fixed inset-0 z-[130] items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-white">골키퍼(GK) 수동 지정</h3>
+        <button id="closeGkModalBtn" class="text-slate-400 hover:text-white font-bold">✕</button>
+      </div>
+      <div id="gkPickerList" class="max-h-72 overflow-y-auto space-y-1.5"></div>
+      <div class="flex gap-2 pt-2">
+        <button id="clearGkBtn" class="flex-1 py-2 rounded-xl bg-rose-600/20 text-rose-300 text-xs font-bold">GK 해제</button>
+        <button id="cancelGkBtn" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 비밀번호 변경 모달 -->
+  <div id="pwModal" class="hidden fixed inset-0 z-[150] items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-white">비밀번호 변경</h3>
+        <button id="closePwModalBtn" class="text-slate-400 hover:text-white font-bold">✕</button>
+      </div>
+      <form id="pwChangeForm" class="space-y-2.5">
+        <input id="currentPwInput" type="password" autocomplete="current-password" placeholder="현재 비밀번호" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="newPwInput" type="password" autocomplete="new-password" placeholder="새 비밀번호" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="confirmPwInput" type="password" autocomplete="new-password" placeholder="새 비밀번호 확인" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <p id="pwChangeMsg" class="hidden text-xs text-rose-400 font-semibold"></p>
+        <div class="flex gap-2 pt-1">
+          <button type="button" id="cancelPwBtn" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">취소</button>
+          <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">변경</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 경기 등록/수정 모달 -->
+  <div id="matchModal" class="hidden fixed inset-0 z-[140] items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="matchModalTitle" class="text-sm font-extrabold text-white">경기 기록 등록</h3>
+        <button id="closeMatchModalBtn" class="text-slate-400 hover:text-white font-bold">✕</button>
+      </div>
+      <form id="matchForm" class="space-y-2.5">
+        <input id="editMatchId" type="hidden" />
+        <input id="matchDateInput" type="date" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="matchOpponentInput" type="text" placeholder="상대팀 이름" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex gap-2">
+          <input id="matchOurScoreInput" type="number" min="0" value="0" class="w-1/2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" placeholder="우리 득점" />
+          <input id="matchOppScoreInput" type="number" min="0" value="0" class="w-1/2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" placeholder="상대 득점" />
+        </div>
+        <input id="matchNotesInput" type="text" placeholder="메모 (선택)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex gap-2 pt-1">
+          <button type="button" id="cancelMatchModalBtn" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">취소</button>
+          <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 공격포인트 모달 -->
+  <div id="eventModal" class="hidden fixed inset-0 z-[140] items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="eventModalTitle" class="text-sm font-extrabold text-white">공격포인트 기록</h3>
+          <p id="eventModalSub" class="text-[11px] text-slate-400"></p>
+        </div>
+        <button id="closeEventModalBtn" class="text-slate-400 hover:text-white font-bold">✕</button>
+      </div>
+      <form id="eventAddForm" class="flex gap-2">
+        <select id="eventPlayerSelect" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white"></select>
+        <select id="eventTypeSelect" class="bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white">
+          <option value="goal">득점</option>
+          <option value="assist">도움</option>
+        </select>
+        <button type="submit" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">추가</button>
+      </form>
+      <div id="eventListContainer" class="max-h-56 overflow-y-auto space-y-1.5"></div>
+    </div>
+  </div>
+
+  </div><!-- appShell -->
+
+  <!-- 토스트 -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[300] space-y-2 pointer-events-none"></div>
+
+  <script>
+    // Supabase Dashboard > Connect / Settings > API Keys
+    // URL, publishable(또는 anon) key, 생성한 관리자 이메일을 입력하세요.
+    const DEFAULT_SUPABASE_CONFIG = {
+	  url: 'https://qbwtbzmmyljgoeqrlkkt.supabase.co',
+	  key: 'sb_publishable_LcMoGSfdErhB2qrLaxccow_u9YQGuvL'
+	};
+    const ADMIN_EMAIL = 'manager@clema.com';
+    const STORAGE_KEY = 'clema_fc_state_v1'; // 이전 버전의 로컬 데이터 백업용
+    const SUPABASE_CONFIG_KEY = 'clema_fc_supabase_cfg_v1';
+    const AUTH_STORAGE_KEY = 'clema-fc-auth-v2';
+
+    const STAT_META = [
+      { key: 'spd', label: '스피드(SPD)', color: 'accent-sky-400' },
+      { key: 'pas', label: '패스(PAS)', color: 'accent-emerald-400' },
+      { key: 'def', label: '수비(DEF)', color: 'accent-indigo-400' },
+      { key: 'sht', label: '슈팅(SHT)', color: 'accent-rose-400' },
+      { key: 'gk',  label: '키퍼(GK)',  color: 'accent-amber-400' },
+      { key: 'sta', label: '체력(STA)', color: 'accent-teal-400' },
+    ];
+
+    const POS_ROLE_MAP = {
+      ST: 'FWD', LW: 'FWD', RW: 'FWD', FWD: 'FWD',
+      CAM: 'MID', CM: 'MID', CDM: 'MID', LM: 'MID', RM: 'MID', MID: 'MID',
+      LB: 'DEF', RB: 'DEF', CB: 'DEF', LWB: 'DEF', RWB: 'DEF', DEF: 'DEF',
+      GK: 'GK'
+    };
+
+    const FORMATIONS = {
+      '4-2-3-1': [
+        { id: 'GK', type: 'GK', label: 'GK', x: 50, y: 90 },
+        { id: 'LB', type: 'DEF', label: 'LB', x: 16, y: 74 }, { id: 'LCB', type: 'DEF', label: 'CB', x: 38, y: 76 },
+        { id: 'RCB', type: 'DEF', label: 'CB', x: 62, y: 76 }, { id: 'RB', type: 'DEF', label: 'RB', x: 84, y: 74 },
+        { id: 'LDM', type: 'MID', label: 'CDM', x: 36, y: 57 }, { id: 'RDM', type: 'MID', label: 'CDM', x: 64, y: 57 },
+        { id: 'LAM', type: 'FWD', label: 'LW', x: 20, y: 36 }, { id: 'CAM', type: 'MID', label: 'CAM', x: 50, y: 38 },
+        { id: 'RAM', type: 'FWD', label: 'RW', x: 80, y: 36 }, { id: 'ST', type: 'FWD', label: 'ST', x: 50, y: 18 },
+      ],
+      '4-3-3': [
+        { id: 'GK', type: 'GK', label: 'GK', x: 50, y: 90 },
+        { id: 'LB', type: 'DEF', label: 'LB', x: 16, y: 74 }, { id: 'LCB', type: 'DEF', label: 'CB', x: 38, y: 76 },
+        { id: 'RCB', type: 'DEF', label: 'CB', x: 62, y: 76 }, { id: 'RB', type: 'DEF', label: 'RB', x: 84, y: 74 },
+        { id: 'LCM', type: 'MID', label: 'CM', x: 28, y: 50 }, { id: 'CM', type: 'MID', label: 'CDM', x: 50, y: 56 },
+        { id: 'RCM', type: 'MID', label: 'CM', x: 72, y: 50 },
+        { id: 'LW', type: 'FWD', label: 'LW', x: 20, y: 24 }, { id: 'ST', type: 'FWD', label: 'ST', x: 50, y: 18 },
+        { id: 'RW', type: 'FWD', label: 'RW', x: 80, y: 24 },
+      ],
+      '4-4-2': [
+        { id: 'GK', type: 'GK', label: 'GK', x: 50, y: 90 },
+        { id: 'LB', type: 'DEF', label: 'LB', x: 16, y: 74 }, { id: 'LCB', type: 'DEF', label: 'CB', x: 38, y: 76 },
+        { id: 'RCB', type: 'DEF', label: 'CB', x: 62, y: 76 }, { id: 'RB', type: 'DEF', label: 'RB', x: 84, y: 74 },
+        { id: 'LM', type: 'MID', label: 'LW', x: 18, y: 48 }, { id: 'LCM', type: 'MID', label: 'CM', x: 39, y: 52 },
+        { id: 'RCM', type: 'MID', label: 'CM', x: 61, y: 52 }, { id: 'RM', type: 'MID', label: 'RW', x: 82, y: 48 },
+        { id: 'LS', type: 'FWD', label: 'ST', x: 36, y: 22 }, { id: 'RS', type: 'FWD', label: 'ST', x: 64, y: 22 },
+      ],
+      '3-5-2': [
+        { id: 'GK', type: 'GK', label: 'GK', x: 50, y: 90 },
+        { id: 'LCB', type: 'DEF', label: 'CB', x: 26, y: 75 }, { id: 'CB', type: 'DEF', label: 'CB', x: 50, y: 78 },
+        { id: 'RCB', type: 'DEF', label: 'CB', x: 74, y: 75 },
+        { id: 'LWB', type: 'MID', label: 'LB', x: 14, y: 52 }, { id: 'LDM', type: 'MID', label: 'CDM', x: 36, y: 56 },
+        { id: 'CAM', type: 'MID', label: 'CAM', x: 50, y: 40 }, { id: 'RDM', type: 'MID', label: 'CDM', x: 64, y: 56 },
+        { id: 'RWB', type: 'MID', label: 'RB', x: 86, y: 52 },
+        { id: 'LS', type: 'FWD', label: 'ST', x: 36, y: 20 }, { id: 'RS', type: 'FWD', label: 'ST', x: 64, y: 20 },
+      ],
+    };
+
+    function createEmptyState() {
+      return {
+        players: [],
+        formation: '4-2-3-1',
+        quarter: 1,
+        lineup: {},
+        selectedIds: [],
+        previousGkId: null,
+        attendanceLogs: [],
+        matches: [],
+        matchEvents: []
+      };
+    }
+
+    let state = createEmptyState();
+
+    let supabaseClient = null;
+    let isSupabaseConnected = false;
+    let activeUserId = null;
+    let authEpoch = 0;
+    let writeQueue = Promise.resolve(true);
+    let syncFailed = false;
+    let exclusiveBusy = false;
+    let swapSlotId = null;
+    let activeEventMatchId = null;
+    let timerMode = 'match';
+    let timerSeconds = 25 * 60;
+    let timerInterval = null;
+
+    const getTodayISO = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+    const getPlayerById = id => state.players.find(p => p.id === id);
+    const getCurrentGkId = () => state.lineup['GK'] || null;
+
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600/95 border-emerald-400/60',
+        warn: 'bg-amber-600/95 border-amber-400/60',
+        error: 'bg-rose-600/95 border-rose-400/60',
+        info: 'bg-slate-800/95 border-slate-600',
+      };
+      el.className = `px-4 py-2.5 rounded-xl border text-white text-xs font-bold shadow-xl ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    function handleSupabaseError(err, context = '') {
+      console.error(`[Supabase ${context}]`, err);
+      const denied = err && (err.code === '42501' || err.status === 401 || err.status === 403 || /row-level security|permission denied|jwt/i.test(err.message || ''));
+      showToast(denied ? 'DB 접근 거부: 관리자 계정과 RLS 정책을 확인하세요.' : 'DB 처리 실패: 연결 상태 및 콘솔 로그를 확인하세요.', 'error');
+    }
+
+    function showAuthError(message) {
+      const el = document.getElementById('authErrorMsg');
+      el.textContent = message;
+      el.classList.remove('hidden');
+    }
+
+    function setAuthBusy(busy) {
+      const btn = document.getElementById('authSubmitBtn');
+      btn.disabled = busy;
+      btn.textContent = busy ? '인증 확인 중...' : '잠금 해제';
+      document.getElementById('authPasswordInput').disabled = busy;
+    }
+
+    function showAuthGate() {
+      const shell = document.getElementById('appShell');
+      shell.hidden = true;
+      shell.inert = true;
+      document.getElementById('authGateOverlay').hidden = false;
+      document.getElementById('authGateOverlay').classList.remove('hidden');
+      document.getElementById('authPasswordInput').value = '';
+      document.getElementById('authErrorMsg').classList.add('hidden');
+    }
+
+    function hideAuthGate() {
+      document.getElementById('authGateOverlay').hidden = true;
+      document.getElementById('authGateOverlay').classList.add('hidden');
+      document.getElementById('authPasswordInput').value = '';
+      const shell = document.getElementById('appShell');
+      shell.hidden = false;
+      shell.inert = false;
+    }
+
+    function clearPrivateState() {
+      authEpoch++;
+      activeUserId = null;
+      isSupabaseConnected = false;
+      syncFailed = false;
+      exclusiveBusy = false;
+      state = createEmptyState();
+      swapSlotId = null;
+      activeEventMatchId = null;
+      showAuthGate();
+      setTimerPreset('match', 25);
+      document.getElementById('formationSelect').value = state.formation;
+      document.getElementById('rosterSearchInput').value = '';
+      document.querySelectorAll('#appShell form').forEach(form => form.reset());
+      [closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      ['eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle'].forEach(id => {
+        document.getElementById(id).textContent = '';
+      });
+      renderAll();
+      updateDbStatusUI();
+    }
+
+    function loadSupabaseConfig() {
+      if (DEFAULT_SUPABASE_CONFIG.url.trim() && DEFAULT_SUPABASE_CONFIG.key.trim()) return DEFAULT_SUPABASE_CONFIG;
+      try {
+        const raw = localStorage.getItem(SUPABASE_CONFIG_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (typeof parsed.url === 'string' && typeof parsed.key === 'string' && parsed.url.trim() && parsed.key.trim()) return parsed;
+        }
+      } catch {}
+      return DEFAULT_SUPABASE_CONFIG;
+    }
+
+    function isPublicApiKey(key) {
+      if (key.startsWith('sb_publishable_')) return true;
+      // 기존 anon JWT만 허용 (서명/유효성 검사는 Supabase 서버에서 수행).
+      try {
+        const payload = key.split('.')[1];
+        const decoded = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+        return decoded.role === 'anon';
+      } catch {
+        return false;
+      }
+    }
+
+    function updateDbStatusUI() {
+      const badge = document.getElementById('dbStatusBadge');
+      if (isSupabaseConnected && !syncFailed) {
+        badge.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
+        badge.title = '연결됨';
+      } else if (isSupabaseConnected) {
+        badge.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0';
+        badge.title = '동기화 실패';
+      } else {
+        badge.className = 'w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0';
+        badge.title = '로그인 필요';
+      }
+    }
+
+    function isAdmin(user) {
+      return !!user && !!ADMIN_EMAIL.trim() && String(user.email || '').toLowerCase() === ADMIN_EMAIL.trim().toLowerCase();
+    }
+
+    // 읽기 전용. 원격 데이터가 비어 있어도 로컬 데이터를 자동 등록하지 않는다.
+    async function pullAllFromSupabase(epoch = authEpoch) {
+      const readRows = async table => {
+        const rows = [];
+        const pageSize = 500;
+        for (let offset = 0; ; ) {
+          if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
+          const { data, error, count } = await supabaseClient.from(table).select('*', { count: 'exact' }).order('id').range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          if (!data || data.length === 0) break;
+          rows.push(...data);
+          offset += data.length;
+          if (typeof count === 'number' ? offset >= count : data.length < pageSize) break;
+        }
+        return { data: rows };
+      };
+      const [pRes, msRes, attRes, mRes, evRes] = await Promise.all([
+        readRows('clema_players'),
+        supabaseClient.from('clema_match_state').select('*').eq('id', 1).maybeSingle(),
+        readRows('clema_attendance_logs'),
+        readRows('clema_matches'),
+        readRows('clema_match_events')
+      ]);
+      if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
+      const firstErr = [pRes.error, msRes.error, attRes.error, mRes.error, evRes.error].find(Boolean);
+      if (firstErr) throw firstErr;
+      const remote = createEmptyState();
+      remote.players = (pRes.data || []).map(r => ({
+        id: r.id, name: r.name, pos: r.pos, stats: r.stats,
+        present: !!r.present, arrivalOrder: r.arrival_order,
+        quartersPlayed: r.quarters_played || 0, isMercenary: !!r.is_mercenary
+      }));
+      if (msRes.data) {
+        remote.formation = Object.hasOwn(FORMATIONS, msRes.data.formation) ? msRes.data.formation : '4-2-3-1';
+        remote.quarter = msRes.data.quarter || 1;
+        remote.lineup = msRes.data.lineup || {};
+        remote.selectedIds = msRes.data.selected_ids || [];
+        remote.previousGkId = msRes.data.previous_gk_id || null;
+      }
+      remote.attendanceLogs = (attRes.data || []).map(r => ({
+        id: r.id, matchDate: r.match_date, playerId: r.player_id, status: !!r.status
+      }));
+      remote.matches = (mRes.data || []).map(r => ({
+        id: r.id, matchDate: r.match_date, opponent: r.opponent,
+        ourScore: r.our_score || 0, oppScore: r.opp_score || 0, notes: r.notes || ''
+      }));
+      remote.matchEvents = (evRes.data || []).map(r => ({
+        id: r.id, matchId: r.match_id, playerId: r.player_id, eventType: r.event_type
+      }));
+      state = remote;
+      document.getElementById('formationSelect').value = state.formation;
+      renderAll();
+    }
+
+    async function connectAdmin(user) {
+      if (!isAdmin(user)) throw new Error('허용된 관리자 계정이 아닙니다.');
+      const epoch = ++authEpoch;
+      activeUserId = user.id;
+      await pullAllFromSupabase(epoch);
+      if (epoch !== authEpoch || activeUserId !== user.id) throw new Error('세션이 변경되었습니다.');
+      isSupabaseConnected = true;
+      syncFailed = false;
+      updateDbStatusUI();
+      try {
+        document.getElementById('legacyBackupBtn').hidden = !localStorage.getItem(STORAGE_KEY);
+      } catch {}
+      hideAuthGate();
+    }
+
+    async function initSupabase() {
+      showAuthGate();
+      setAuthBusy(true);
+      try {
+        const cfg = loadSupabaseConfig();
+        const url = cfg.url.trim();
+        const key = cfg.key.trim();
+        if (!url || !key || !ADMIN_EMAIL.trim()) throw new Error('소스의 URL, Key, ADMIN_EMAIL을 설정하세요.');
+        if (!isPublicApiKey(key)) throw new Error('publishable 또는 anon Key만 사용할 수 있습니다.');
+        if (!window.supabase) throw new Error('Supabase 라이브러리를 불러오지 못했습니다.');
+        supabaseClient = window.supabase.createClient(url, key, {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: false,
+            storage: sessionStorage,
+            storageKey: AUTH_STORAGE_KEY
+          }
+        });
+        supabaseClient.auth.onAuthStateChange((event, session) => {
+          // 콜백 내부에서는 다른 Supabase API를 호출하지 않는다.
+          if (event === 'SIGNED_OUT' || (activeUserId && session && session.user.id !== activeUserId)) clearPrivateState();
+        });
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error) throw error;
+        if (!data.session) return;
+        const verified = await supabaseClient.auth.getUser();
+        if (verified.error || !verified.data.user) throw verified.error || new Error('세션 확인 실패');
+        await connectAdmin(verified.data.user);
+      } catch (err) {
+        if (supabaseClient) {
+          try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch {}
+        }
+        clearPrivateState();
+        console.error('[Supabase init]', err);
+        showAuthError(err.message || '연결 또는 인증 실패');
+      } finally {
+        setAuthBusy(false);
+      }
+    }
+
+    async function loginAdmin(password) {
+      if (!supabaseClient) {
+        showAuthError('소스의 Supabase URL, Key, ADMIN_EMAIL을 확인하세요.');
+        return;
+      }
+      setAuthBusy(true);
+      try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({
+          email: ADMIN_EMAIL.trim(),
+          password
+        });
+        if (error || !data.session) throw error || new Error('로그인에 실패했습니다.');
+        await connectAdmin(data.user);
+        showToast('환영합니다, 감독님!', 'success');
+      } catch (err) {
+        console.error('[Supabase login]', err);
+        try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch {}
+        clearPrivateState();
+        showAuthError('로그인 또는 DB 조회 실패: 비밀번호, 관리자 계정 및 RLS 정책을 확인하세요.');
+      } finally {
+        document.getElementById('authPasswordInput').value = '';
+        setAuthBusy(false);
+      }
+    }
+
+    async function syncAllToSupabase(snapshot, epoch) {
+      const ensureSession = () => {
+        if (!isSupabaseConnected || epoch !== authEpoch) throw new Error('세션이 종료되었습니다.');
+      };
+      const upsert = async (table, rows) => {
+        ensureSession();
+        if (Array.isArray(rows) && !rows.length) return;
+        const { error } = await supabaseClient.from(table).upsert(rows);
+        if (error) throw error;
+      };
+      await upsert('clema_players', snapshot.players.map(p => ({
+        id: p.id, name: p.name, pos: p.pos, stats: p.stats,
+        present: !!p.present, arrival_order: p.arrivalOrder || null,
+        quarters_played: p.quartersPlayed || 0, is_mercenary: !!p.isMercenary
+      })));
+      await upsert('clema_match_state', {
+        id: 1, formation: snapshot.formation, quarter: snapshot.quarter,
+        lineup: snapshot.lineup, selected_ids: snapshot.selectedIds,
+        previous_gk_id: snapshot.previousGkId, updated_at: new Date().toISOString()
+      });
+      await upsert('clema_attendance_logs', snapshot.attendanceLogs.map(l => ({
+        id: l.id, match_date: l.matchDate, player_id: l.playerId, status: !!l.status
+      })));
+      await upsert('clema_matches', snapshot.matches.map(m => ({
+        id: m.id, match_date: m.matchDate, opponent: m.opponent,
+        our_score: m.ourScore || 0, opp_score: m.oppScore || 0, notes: m.notes || ''
+      })));
+      await upsert('clema_match_events', snapshot.matchEvents.map(ev => ({
+        id: ev.id, match_id: ev.matchId, player_id: ev.playerId, event_type: ev.eventType
+      })));
+      ensureSession();
+    }
+
+    // 순차 저장: 이전 스냅샷이 늦게 도착하여 새 데이터나 삭제된 데이터를 덮는 일을 줄인다.
+    function saveState() {
+      if (!isSupabaseConnected || !supabaseClient) return Promise.resolve(false);
+      const snapshot = JSON.parse(JSON.stringify(state));
+      const epoch = authEpoch;
+      writeQueue = writeQueue.then(async () => {
+        if (epoch !== authEpoch || !isSupabaseConnected) return false;
+        try {
+          await syncAllToSupabase(snapshot, epoch);
+          if (epoch !== authEpoch) return false;
+          syncFailed = false;
+          updateDbStatusUI();
+          return true;
+        } catch (err) {
+          if (epoch === authEpoch) {
+            syncFailed = true;
+            updateDbStatusUI();
+            handleSupabaseError(err, 'syncAll');
+          }
+          return false;
+        }
+      });
+      return writeQueue;
+    }
+
+    async function lockApp() {
+      if (exclusiveBusy || !supabaseClient) return;
+      const epoch = authEpoch;
+      exclusiveBusy = true;
+      document.getElementById('appShell').inert = true;
+      try {
+        await writeQueue;
+        if (epoch !== authEpoch) return;
+        if (syncFailed && !confirm('저장되지 않은 변경사항이 있습니다. 백업하지 않고 로그아웃할까요?')) return;
+        const { error } = await supabaseClient.auth.signOut({ scope: 'local' });
+        try { sessionStorage.removeItem(AUTH_STORAGE_KEY); } catch {}
+        clearPrivateState();
+        if (error) showAuthError('화면은 잠겼지만 로그아웃 요청에 오류가 발생했습니다.');
+      } catch (err) {
+        try { sessionStorage.removeItem(AUTH_STORAGE_KEY); } catch {}
+        clearPrivateState();
+        showAuthError('로그아웃 요청에 오류가 발생했습니다.');
+      } finally {
+        exclusiveBusy = false;
+        if (isSupabaseConnected) document.getElementById('appShell').inert = false;
+      }
+    }
+
+    async function runDelete(task) {
+      if (!isSupabaseConnected || exclusiveBusy) return;
+      const epoch = authEpoch;
+      exclusiveBusy = true;
+      document.getElementById('appShell').inert = true;
+      try {
+        await writeQueue;
+        if (epoch !== authEpoch) return;
+        if (syncFailed) {
+          showToast('저장 오류를 해결한 뒤 삭제하세요. 필요한 경우 먼저 백업하세요.', 'error');
+          return;
+        }
+        const remove = async (table, column, value, mustExist = true) => {
+          if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
+          const { error, count } = await supabaseClient.from(table).delete({ count: 'exact' }).eq(column, value);
+          if (error) throw error;
+          if (mustExist && count === 0) throw new Error('삭제할 데이터가 없거나 권한이 없습니다.');
+        };
+        await task(remove);
+        if (epoch !== authEpoch) return;
+        showToast('삭제되었습니다.', 'success');
+      } catch (err) {
+        if (epoch === authEpoch) {
+          handleSupabaseError(err, 'delete');
+          try { await pullAllFromSupabase(epoch); renderEventList(); }
+          catch (refreshError) {
+            if (epoch === authEpoch) {
+              syncFailed = true;
+              updateDbStatusUI();
+              handleSupabaseError(refreshError, 'refreshAfterDelete');
+            }
+          }
+        }
+      } finally {
+        if (epoch === authEpoch) {
+          exclusiveBusy = false;
+          if (isSupabaseConnected) document.getElementById('appShell').inert = false;
+        }
+      }
+    }
+
+    function downloadBackup(value, prefix = '끌레마FC_백업') {
+      const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${prefix}_${getTodayISO()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[ch]);
+    }
+
+    function parseBackup(raw) {
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object' || !['players', 'matches', 'attendanceLogs', 'matchEvents', 'selectedIds'].every(k => Array.isArray(data[k])) ||
+          !Object.hasOwn(FORMATIONS, data.formation) || !data.lineup || typeof data.lineup !== 'object' || Array.isArray(data.lineup) ||
+          !Number.isInteger(data.quarter) || data.quarter < 1) throw new Error('백업 파일 형식 오류');
+      if (!data.players.every(p => p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.pos === 'string' && p.stats &&
+          STAT_META.every(m => Number.isInteger(p.stats[m.key]) && p.stats[m.key] >= 1 && p.stats[m.key] <= 5) &&
+          Number.isInteger(p.quartersPlayed || 0) && (p.arrivalOrder == null || Number.isInteger(p.arrivalOrder))) ||
+          !data.matches.every(m => m && typeof m.id === 'string' && typeof m.matchDate === 'string' && typeof m.opponent === 'string' && Number.isInteger(m.ourScore) && Number.isInteger(m.oppScore)) ||
+          !data.attendanceLogs.every(l => l && typeof l.id === 'string' && typeof l.matchDate === 'string' && typeof l.playerId === 'string') ||
+          !data.matchEvents.every(e => e && typeof e.id === 'string' && typeof e.playerId === 'string' && typeof e.matchId === 'string' && ['goal', 'assist'].includes(e.eventType))) throw new Error('백업 데이터 형식 오류');
+      return Object.fromEntries(Object.keys(createEmptyState()).map(key => [key, data[key] ?? createEmptyState()[key]]));
+    }
+
+    function getNextArrivalOrder() {
+      const orders = state.players.filter(p => p.present && p.arrivalOrder).map(p => p.arrivalOrder);
+      return orders.length ? Math.max(...orders) + 1 : 1;
+    }
+
+    function normalizeArrivalOrders() {
+      const present = state.players.filter(p => p.present).sort((a, b) => (a.arrivalOrder || 999) - (b.arrivalOrder || 999));
+      present.forEach((p, idx) => { p.arrivalOrder = idx + 1; });
+    }
+
+    function setPlayerArrivalOrder(pid, newOrder) {
+      const target = getPlayerById(pid);
+      if (!target) return;
+      const present = state.players.filter(p => p.present && p.id !== pid).sort((a, b) => (a.arrivalOrder || 999) - (b.arrivalOrder || 999));
+      const idx = Math.max(0, Math.min(present.length, newOrder - 1));
+      present.splice(idx, 0, target);
+      present.forEach((p, i) => { p.arrivalOrder = i + 1; });
+      saveState();
+      renderAll();
+      showToast(`${target.name} 출석 순서를 ${target.arrivalOrder}번으로 변경했습니다.`, 'success');
+    }
+
+    function uncheckPlayerPresent(pid) {
+      const p = getPlayerById(pid);
+      if (!p) return;
+      p.present = false;
+      p.arrivalOrder = null;
+      state.selectedIds = state.selectedIds.filter(id => id !== pid);
+      Object.keys(state.lineup).forEach(k => { if (state.lineup[k] === pid) delete state.lineup[k]; });
+      normalizeArrivalOrders();
+      saveState();
+      renderAll();
+    }
+
+    function setAttendanceForDate(playerId, matchDate, status) {
+      const existing = state.attendanceLogs.find(l => l.matchDate === matchDate && l.playerId === playerId);
+      if (existing) existing.status = status;
+      else state.attendanceLogs.push({ id: `${matchDate}_${playerId}`, matchDate, playerId, status });
+    }
+
+    function assignManualGK(playerId) {
+      Object.keys(state.lineup).forEach(k => { if (state.lineup[k] === playerId) delete state.lineup[k]; });
+      if (!playerId) {
+        delete state.lineup['GK'];
+      } else {
+        state.lineup['GK'] = playerId;
+        if (!state.selectedIds.includes(playerId)) {
+          if (state.selectedIds.length >= 11) state.selectedIds.pop();
+          state.selectedIds.push(playerId);
+        }
+      }
+      saveState();
+      renderAll();
+    }
+
+    function autoSelectRotation(notify = true) {
+      const present = state.players.filter(p => p.present);
+      const selected = [];
+      if (state.previousGkId && present.some(p => p.id === state.previousGkId)) {
+        selected.push(state.previousGkId);
+      }
+      const rest = present
+        .filter(p => !selected.includes(p.id))
+        .sort((a, b) => (a.quartersPlayed - b.quartersPlayed) || ((a.arrivalOrder || 999) - (b.arrivalOrder || 999)));
+      for (const p of rest) {
+        if (selected.length >= 11) break;
+        selected.push(p.id);
+      }
+      state.selectedIds = selected;
+      aiOptimizeLineup(false);
+      saveState();
+      renderAll();
+      if (notify) showToast(`출석/로테이션 기준으로 ${selected.length}명을 자동 선발했습니다.`, 'success');
+    }
+
+    function calcSlotScore(player, slot) {
+      const s = player.stats || { spd: 3, pas: 3, def: 3, sht: 3, gk: 1, sta: 3 };
+      let base = 0;
+      if (slot.type === 'GK') base = s.gk * 3.0;
+      else if (slot.type === 'DEF') base = s.def * 2.2 + s.sta * 1.1 + s.spd * 0.8 + s.pas * 0.6;
+      else if (slot.type === 'MID') base = s.pas * 2.0 + s.sta * 1.4 + s.def * 0.9 + s.spd * 0.8;
+      else base = s.sht * 2.0 + s.spd * 1.6 + s.pas * 0.8 + s.sta * 0.7;
+
+      if (player.pos === slot.label) base += 5.0;
+      else if (POS_ROLE_MAP[player.pos] === slot.type) base += 2.5;
+      return base;
+    }
+
+    function aiOptimizeLineup(notify = true) {
+      const slots = FORMATIONS[state.formation] || FORMATIONS['4-2-3-1'];
+      const presentIds = new Set(state.players.filter(p => p.present).map(p => p.id));
+
+      // 현재 선발 풀이 비어 있으면 출석 선수에서 최대 11명 보충
+      let poolIds = (state.selectedIds || []).filter(id => presentIds.has(id) && getPlayerById(id));
+      if (poolIds.length === 0) {
+        poolIds = state.players
+          .filter(p => p.present)
+          .sort((a, b) => (a.quartersPlayed - b.quartersPlayed) || ((a.arrivalOrder || 999) - (b.arrivalOrder || 999)))
+          .slice(0, 11)
+          .map(p => p.id);
+        state.selectedIds = [...poolIds];
+      }
+
+      const newLineup = {};
+      const used = new Set();
+
+      // 1) GK는 기존 수동 지정이 출석/선발 풀에 있으면 유지, 없으면 풀 내 GK 점수 1위 배정
+      const currentGk = getCurrentGkId();
+      if (currentGk && presentIds.has(currentGk) && getPlayerById(currentGk)) {
+        newLineup['GK'] = currentGk;
+        used.add(currentGk);
+      } else {
+        const gkCandidate = poolIds
+          .map(getPlayerById)
+          .filter(Boolean)
+          .sort((a, b) => (b.stats?.gk || 0) - (a.stats?.gk || 0))[0];
+        if (gkCandidate) {
+          newLineup['GK'] = gkCandidate.id;
+          used.add(gkCandidate.id);
+        }
+      }
+
+      // 2) 최적 매칭(전역 점수 최대화 - 헝가리안/백트래킹 유사 그리디 + 포지션 우선 정렬)
+      const fieldSlots = slots.filter(s => s.type !== 'GK');
+      const fieldPool = poolIds.filter(id => !used.has(id)).map(getPlayerById).filter(Boolean);
+
+      const pairs = [];
+      fieldSlots.forEach(slot => {
+        fieldPool.forEach(p => {
+          pairs.push({ slotId: slot.id, playerId: p.id, score: calcSlotScore(p, slot) });
+        });
+      });
+      pairs.sort((a, b) => b.score - a.score);
+
+      pairs.forEach(pair => {
+        if (!newLineup[pair.slotId] && !used.has(pair.playerId)) {
+          newLineup[pair.slotId] = pair.playerId;
+          used.add(pair.playerId);
+        }
+      });
+
+      state.lineup = newLineup;
+      saveState();
+      renderAll();
+      if (notify) {
+        if (fieldPool.length === 0) showToast('선발/출석 선수가 부족해 배치할 인원이 없습니다.', 'warn');
+        else showToast('선호 포지션 및 스탯 기준으로 AI 배치를 완료했습니다.', 'success');
+      }
+    }
+
+    function confirmCurrentQuarter() {
+      const onPitchIds = Object.values(state.lineup).filter(Boolean);
+      if (onPitchIds.length === 0) { showToast('먼저 선수를 배치하세요.', 'warn'); return; }
+      const today = getTodayISO();
+      onPitchIds.forEach(id => {
+        const p = getPlayerById(id);
+        if (p) { p.quartersPlayed += 1; setAttendanceForDate(p.id, today, true); }
+      });
+      state.previousGkId = getCurrentGkId();
+      state.quarter += 1;
+      delete state.lineup['GK'];
+      autoSelectRotation(false);
+      saveState();
+      renderAll();
+      showToast(`${state.quarter - 1}Q 확정 완료! 이전 GK 자동 선발 적용`, 'success');
+    }
+
+    function renderPitch() {
+      const layer = document.getElementById('pitchSlotsLayer');
+      const slots = FORMATIONS[state.formation];
+      let ovrSum = 0, count = 0;
+
+      layer.innerHTML = slots.map(slot => {
+        const pid = state.lineup[slot.id];
+        const p = pid ? getPlayerById(pid) : null;
+        if (p) {
+          const avg = (p.stats.spd + p.stats.pas + p.stats.def + p.stats.sht + p.stats.sta) / 5;
+          ovrSum += avg; count += 1;
+        }
+        const isSwap = swapSlotId === slot.id;
+        return `
+          <button type="button" data-slot="${slot.id}"
+            style="left:${slot.x}%; top:${slot.y}%;"
+            class="player-card-pitch ${isSwap ? 'selected-swap' : ''} -translate-x-1/2 -translate-y-1/2 absolute w-[68px] sm:w-[78px] rounded-2xl border ${p ? (slot.type === 'GK' ? 'bg-amber-500/25 border-amber-400' : 'bg-slate-900/90 border-emerald-400/70') : 'bg-slate-950/60 border-dashed border-white/40'} px-1.5 py-1.5 text-center shadow-lg">
+            <div class="text-[9px] font-extrabold ${slot.type === 'GK' ? 'text-amber-300' : 'text-emerald-300'}">${slot.label}</div>
+            <div class="text-[11px] font-bold text-white truncate">${escapeHtml(p ? p.name : (slot.type === 'GK' ? 'GK 선택' : '빈자리'))}</div>
+            ${p ? `<div class="text-[9px] text-slate-300 font-mono">${escapeHtml(p.quartersPlayed)}Q</div>` : ''}
+          </button>`;
+      }).join('');
+
+      document.getElementById('selectedCountLabel').textContent = state.selectedIds.length;
+      const prevGk = state.previousGkId ? getPlayerById(state.previousGkId) : null;
+      document.getElementById('prevGkLabel').textContent = prevGk ? prevGk.name : '없음';
+      document.getElementById('teamOvrLabel').textContent = count ? (ovrSum / count).toFixed(1) : '0.0';
+      document.getElementById('quarterDisplay').textContent = `${state.quarter}Q`;
+
+      layer.querySelectorAll('button[data-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sId = btn.dataset.slot;
+          if (sId === 'GK') { openGkPickerModal(); return; }
+          if (!swapSlotId) { swapSlotId = sId; renderPitch(); return; }
+          if (swapSlotId === sId) { swapSlotId = null; renderPitch(); return; }
+          const tmp = state.lineup[swapSlotId];
+          if (state.lineup[sId]) state.lineup[swapSlotId] = state.lineup[sId];
+          else delete state.lineup[swapSlotId];
+          if (tmp) state.lineup[sId] = tmp;
+          else delete state.lineup[sId];
+          swapSlotId = null;
+          saveState();
+          renderPitch();
+        });
+      });
+    }
+
+    function renderRoster() {
+      const q = document.getElementById('rosterSearchInput').value.trim().toLowerCase();
+      const filter = document.getElementById('rosterTypeFilter').value;
+      const list = state.players
+        .filter(p => p.name.toLowerCase().includes(q))
+        .filter(p => filter === 'all' ? true : (filter === 'mercenary' ? p.isMercenary : !p.isMercenary))
+        .sort((a, b) => (a.present === b.present ? (a.arrivalOrder || 999) - (b.arrivalOrder || 999) : (a.present ? -1 : 1)));
+
+      const container = document.getElementById('rosterListContainer');
+      container.innerHTML = list.map(p => {
+        const isSel = state.selectedIds.includes(p.id);
+        const isGk = getCurrentGkId() === p.id;
+        return `
+          <div class="flex items-center justify-between gap-2 bg-slate-950 border ${isSel ? 'border-emerald-500/60' : 'border-slate-800'} rounded-2xl px-2.5 py-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <button data-action="toggle-present" data-id="${escapeHtml(p.id)}"
+                class="w-7 h-7 rounded-lg font-mono text-xs font-extrabold shrink-0 ${p.present ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}">
+                ${escapeHtml(p.present ? p.arrivalOrder : '-')}
+              </button>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1">
+                  <span class="text-xs font-bold text-white truncate">${escapeHtml(p.name)}</span>
+                  ${p.isMercenary ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">용병</span>' : ''}
+                </div>
+                <div class="text-[10px] text-slate-400">${escapeHtml(p.pos)} · ${escapeHtml(p.quartersPlayed)}Q</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-action="set-gk" data-id="${escapeHtml(p.id)}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${isGk ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-amber-300'}">GK</button>
+              <button data-action="toggle-select" data-id="${escapeHtml(p.id)}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${isSel ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'}">${isSel ? '선발' : '대기'}</button>
+              <button data-action="edit" data-id="${escapeHtml(p.id)}" class="px-1.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px]">수정</button>
+              <button data-action="delete" data-id="${escapeHtml(p.id)}" class="px-1.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 text-[10px]">삭제</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderAttendanceMatrix() {
+      const dates = Array.from(new Set(state.attendanceLogs.map(l => l.matchDate))).sort();
+      const head = document.getElementById('attendanceTableHead');
+      const body = document.getElementById('attendanceTableBody');
+      head.innerHTML = `<tr class="border-b border-slate-800 text-slate-400"><th class="py-2 px-2">이름</th>${dates.map(d => `<th class="py-2 px-2 text-center whitespace-nowrap">${escapeHtml(d.slice(5))}</th>`).join('')}<th class="py-2 px-2 text-center">출석률</th></tr>`;
+      body.innerHTML = state.players.map(p => {
+        let attended = 0;
+        const cells = dates.map(d => {
+          const log = state.attendanceLogs.find(l => l.matchDate === d && l.playerId === p.id);
+          const ok = !!(log && log.status);
+          if (ok) attended++;
+          return `<td class="py-2 px-2 text-center"><button data-att-date="${escapeHtml(d)}" data-att-player="${escapeHtml(p.id)}" class="w-6 h-6 rounded ${ok ? 'bg-emerald-600/30 text-emerald-300' : 'bg-slate-800 text-slate-500'} font-bold">${ok ? 'O' : 'X'}</button></td>`;
+        }).join('');
+        const rate = dates.length ? Math.round((attended / dates.length) * 100) : 0;
+        return `<tr class="border-b border-slate-800/60"><td class="py-2 px-2 font-bold text-white whitespace-nowrap">${escapeHtml(p.name)}</td>${cells}<td class="py-2 px-2 text-center text-emerald-400 font-bold">${rate}%</td></tr>`;
+      }).join('');
+    }
+
+    function renderMatchesAndLeaderboard() {
+      let w = 0, d = 0, l = 0, gf = 0, ga = 0;
+      state.matches.forEach(m => {
+        gf += m.ourScore; ga += m.oppScore;
+        if (m.ourScore > m.oppScore) w++;
+        else if (m.ourScore === m.oppScore) d++;
+        else l++;
+      });
+      const total = state.matches.length;
+      const winRate = total ? Math.round((w / total) * 100) : 0;
+      document.getElementById('recordSummaryCards').innerHTML = `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">전적</div><div class="text-base font-extrabold text-white">${total}전 ${w}승 ${escapeHtml(d)}무 ${l}패</div></div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">승률</div><div class="text-base font-extrabold text-emerald-400">${winRate}%</div></div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">득점 / 실점</div><div class="text-base font-extrabold text-white">${escapeHtml(gf)} / ${escapeHtml(ga)}</div></div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">득실차</div><div class="text-base font-extrabold ${gf - ga >= 0 ? 'text-sky-400' : 'text-rose-400'}">${gf - ga >= 0 ? '+' : ''}${gf - ga}</div></div>`;
+
+      document.getElementById('matchesListContainer').innerHTML = state.matches.map(m => `
+        <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-2xl px-3 py-2.5 text-xs">
+          <div>
+            <div class="font-bold text-white">vs ${escapeHtml(m.opponent)} <span class="text-emerald-400 font-mono ml-1">${escapeHtml(m.ourScore)}:${escapeHtml(m.oppScore)}</span></div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(m.matchDate)}${escapeHtml(m.notes ? ' · ' + m.notes : '')}</div>
+          </div>
+          <div class="flex gap-1">
+            <button data-match-action="events" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded bg-amber-600/20 text-amber-300 font-bold">기록</button>
+            <button data-match-action="edit" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded bg-slate-800 text-slate-300">수정</button>
+            <button data-match-action="delete" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded bg-rose-600/20 text-rose-300">삭제</button>
+          </div>
+        </div>`).join('') || '<p class="text-xs text-slate-500 text-center py-4">등록된 경기가 없습니다.</p>';
+
+      const statsMap = Object.create(null);
+      state.players.forEach(p => { statsMap[p.id] = { name: p.name, g: 0, a: 0 }; });
+      state.matchEvents.forEach(ev => {
+        if (!statsMap[ev.playerId]) return;
+        if (ev.eventType === 'goal') statsMap[ev.playerId].g++;
+        if (ev.eventType === 'assist') statsMap[ev.playerId].a++;
+      });
+      const ranked = Object.values(statsMap).filter(r => r.g + r.a > 0).sort((x, y) => (y.g + y.a) - (x.g + x.a) || y.g - x.g);
+      document.getElementById('leaderboardContainer').innerHTML = ranked.map((r, i) => `
+        <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+          <span><strong class="text-emerald-400 mr-2">${i + 1}위</strong><span class="font-bold text-white">${escapeHtml(r.name)}</span></span>
+          <span class="font-mono text-slate-300">${r.g}골 · ${r.a}도움 (<strong class="text-amber-300">${r.g + r.a}P</strong>)</span>
+        </div>`).join('') || '<p class="text-xs text-slate-500 text-center py-4">아직 공격포인트 기록이 없습니다.</p>';
+    }
+
+    function renderAll() {
+      renderPitch();
+      renderRoster();
+      renderAttendanceMatrix();
+      renderMatchesAndLeaderboard();
+    }
+
+    function updateTimerUI() {
+      const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+      const s = String(timerSeconds % 60).padStart(2, '0');
+      document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+      document.getElementById('timerLabel').textContent = timerMode === 'match' ? '경기' : '휴식';
+    }
+
+    function setTimerPreset(mode, mins) {
+      clearInterval(timerInterval); timerInterval = null;
+      document.getElementById('timerToggleBtn').textContent = '시작';
+      timerMode = mode; timerSeconds = mins * 60;
+      updateTimerUI();
+    }
+
+    function toggleTimer() {
+      const btn = document.getElementById('timerToggleBtn');
+      if (timerInterval) {
+        clearInterval(timerInterval); timerInterval = null; btn.textContent = '시작'; return;
+      }
+      btn.textContent = '정지';
+      timerInterval = setInterval(() => {
+        if (timerSeconds > 0) { timerSeconds--; updateTimerUI(); }
+        else { clearInterval(timerInterval); timerInterval = null; btn.textContent = '시작'; showToast('타이머가 종료되었습니다!', 'warn'); }
+      }, 1000);
+    }
+
+    function openPlayerModal(pid = null) {
+      const existing = pid ? getPlayerById(pid) : null;
+      document.getElementById('modalTitle').textContent = existing ? '선수 정보 수정' : '새 선수 / 용병 등록';
+      document.getElementById('editPlayerId').value = existing ? existing.id : '';
+      document.getElementById('playerNameInput').value = existing ? existing.name : '';
+      document.getElementById('playerPosSelect').value = existing ? existing.pos : 'CM';
+      document.getElementById('playerMercenaryCheckbox').checked = !!(existing && existing.isMercenary);
+      const stats = existing ? existing.stats : { spd: 3, pas: 3, def: 3, sht: 3, gk: 1, sta: 3 };
+      const container = document.getElementById('statSlidersContainer');
+      container.innerHTML = STAT_META.map(meta => `
+        <label class="flex items-center justify-between gap-2 text-xs">
+          <span class="w-24 text-slate-300 font-semibold">${meta.label}</span>
+          <input type="range" min="1" max="5" value="${escapeHtml(stats[meta.key])}" data-stat="${meta.key}" class="flex-1 ${meta.color}" />
+          <span id="sv_${meta.key}" class="w-4 text-right font-mono text-white">${escapeHtml(stats[meta.key])}</span>
+        </label>`).join('');
+      container.querySelectorAll('input[type="range"]').forEach(inp => {
+        inp.addEventListener('input', e => { document.getElementById(`sv_${e.target.dataset.stat}`).textContent = e.target.value; });
+      });
+      const m = document.getElementById('playerModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function closePlayerModal() { const m = document.getElementById('playerModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openArrivalOrderModal(pid) {
+      const p = getPlayerById(pid); if (!p) return;
+      document.getElementById('arrivalPlayerId').value = pid;
+      document.getElementById('arrivalModalTitle').textContent = `${p.name} 출석 순서`;
+      document.getElementById('arrivalOrderInput').value = p.arrivalOrder || 1;
+      const m = document.getElementById('arrivalOrderModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeArrivalOrderModal() { const m = document.getElementById('arrivalOrderModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openGkPickerModal() {
+      const curGk = getCurrentGkId();
+      const list = state.players.filter(p => p.present).sort((a, b) => (b.stats.gk - a.stats.gk));
+      document.getElementById('gkPickerList').innerHTML = list.map(p => `
+        <button data-pick-gk="${escapeHtml(p.id)}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl border ${curGk === p.id ? 'bg-amber-500/20 border-amber-400' : 'bg-slate-950 border-slate-800'} text-xs">
+          <span class="font-bold text-white">${escapeHtml(p.name)}</span>
+          <span class="font-mono text-amber-300">GK ${escapeHtml(p.stats.gk)}</span>
+        </button>`).join('');
+      document.getElementById('gkPickerList').querySelectorAll('button[data-pick-gk]').forEach(b => {
+        b.addEventListener('click', () => { assignManualGK(b.dataset.pickGk); closeGkPickerModal(); });
+      });
+      const m = document.getElementById('gkPickerModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeGkPickerModal() { const m = document.getElementById('gkPickerModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openPwModal() {
+      document.getElementById('pwChangeForm').reset();
+      document.getElementById('pwChangeMsg').classList.add('hidden');
+      const m = document.getElementById('pwModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closePwModal() { document.getElementById('pwChangeForm').reset(); const m = document.getElementById('pwModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openMatchModal(id = null) {
+      const ex = id ? state.matches.find(x => x.id === id) : null;
+      document.getElementById('editMatchId').value = ex ? ex.id : '';
+      document.getElementById('matchDateInput').value = ex ? ex.matchDate : getTodayISO();
+      document.getElementById('matchOpponentInput').value = ex ? ex.opponent : '';
+      document.getElementById('matchOurScoreInput').value = ex ? ex.ourScore : 0;
+      document.getElementById('matchOppScoreInput').value = ex ? ex.oppScore : 0;
+      document.getElementById('matchNotesInput').value = ex ? (ex.notes || '') : '';
+      const m = document.getElementById('matchModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeMatchModal() { const m = document.getElementById('matchModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openEventModal(matchId) {
+      activeEventMatchId = matchId;
+      const match = state.matches.find(x => x.id === matchId); if (!match) return;
+      document.getElementById('eventModalTitle').textContent = `vs ${match.opponent} (${match.ourScore}:${match.oppScore})`;
+      document.getElementById('eventModalSub').textContent = match.matchDate;
+      document.getElementById('eventPlayerSelect').innerHTML = state.players.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+      renderEventList();
+      const m = document.getElementById('eventModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeEventModal() { const m = document.getElementById('eventModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function renderEventList() {
+      const evs = state.matchEvents.filter(e => e.matchId === activeEventMatchId);
+      document.getElementById('eventListContainer').innerHTML = evs.map(ev => {
+        const p = getPlayerById(ev.playerId);
+        return `<div class="flex justify-between items-center bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs"><span>${ev.eventType === 'goal' ? '⚽ 득점' : '👟 도움'} <strong>${escapeHtml(p ? p.name : '')}</strong></span><button data-del-ev="${escapeHtml(ev.id)}" class="text-rose-400 font-bold">삭제</button></div>`;
+      }).join('');
+    }
+
+    function switchMainTab(tab) {
+      document.getElementById('tacticsView').classList.toggle('hidden', tab !== 'tactics');
+      document.getElementById('attendanceView').classList.toggle('hidden', tab !== 'attendance');
+      document.getElementById('matchesView').classList.toggle('hidden', tab !== 'matches');
+      const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn' };
+      Object.entries(map).forEach(([k, id]) => {
+        document.getElementById(id).className = k === tab
+          ? 'px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-400 border-b-2 border-emerald-400 whitespace-nowrap'
+          : 'px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap';
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      updateTimerUI();
+      document.getElementById('attendanceDateInput').value = getTodayISO();
+      // 이전 자체 인증 정보는 더 이상 사용하지 않는다.
+      try {
+        localStorage.removeItem('clema_fc_pw_hash_v1');
+        sessionStorage.removeItem('clema_fc_unlocked_v1');
+      } catch {}
+
+      document.getElementById('authGateForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        await loginAdmin(document.getElementById('authPasswordInput').value);
+      });
+
+      document.getElementById('lockAppBtn').addEventListener('click', lockApp);
+      document.getElementById('openPwModalBtn').addEventListener('click', openPwModal);
+      document.getElementById('closePwModalBtn').addEventListener('click', closePwModal);
+      document.getElementById('cancelPwBtn').addEventListener('click', closePwModal);
+      document.getElementById('pwChangeForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!isSupabaseConnected) return;
+        const cur = document.getElementById('currentPwInput').value;
+        const np = document.getElementById('newPwInput').value;
+        const cp = document.getElementById('confirmPwInput').value;
+        const msg = document.getElementById('pwChangeMsg');
+        const btn = e.currentTarget.querySelector('button[type="submit"]');
+        const epoch = authEpoch;
+        if (np !== cp) { msg.textContent = '새 비밀번호 확인 불일치'; msg.classList.remove('hidden'); return; }
+        btn.disabled = true;
+        try {
+          const { error } = await supabaseClient.auth.updateUser({ current_password: cur, password: np });
+          if (error) throw error;
+          if (epoch !== authEpoch) return;
+          closePwModal();
+          showToast('비밀번호가 변경되었습니다.', 'success');
+        } catch (err) {
+          console.error('[Supabase updateUser]', err);
+          msg.textContent = '비밀번호 변경 실패: ' + (err.message || '현재 비밀번호 및 인증 설정을 확인하세요.');
+          msg.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('navTacticsBtn').addEventListener('click', () => switchMainTab('tactics'));
+      document.getElementById('navAttendanceBtn').addEventListener('click', () => switchMainTab('attendance'));
+      document.getElementById('navMatchesBtn').addEventListener('click', () => switchMainTab('matches'));
+
+      document.getElementById('formationSelect').addEventListener('change', e => { state.formation = e.target.value; aiOptimizeLineup(false); });
+      document.getElementById('quarterPrevBtn').addEventListener('click', () => { if (state.quarter > 1) { state.quarter--; saveState(); renderAll(); } });
+      document.getElementById('quarterNextBtn').addEventListener('click', () => { state.quarter++; saveState(); renderAll(); });
+      document.getElementById('presetMatchBtn').addEventListener('click', () => setTimerPreset('match', 25));
+      document.getElementById('presetBreakBtn').addEventListener('click', () => setTimerPreset('break', 5));
+      document.getElementById('timerToggleBtn').addEventListener('click', toggleTimer);
+      document.getElementById('timerResetBtn').addEventListener('click', () => setTimerPreset(timerMode, timerMode === 'match' ? 25 : 5));
+
+      document.getElementById('autoSelectBtn').addEventListener('click', () => autoSelectRotation(true));
+      document.getElementById('aiOptimizeBtn').addEventListener('click', () => aiOptimizeLineup(true));
+      document.getElementById('confirmQuarterBtn').addEventListener('click', confirmCurrentQuarter);
+
+      document.getElementById('rosterSearchInput').addEventListener('input', renderRoster);
+      document.getElementById('rosterTypeFilter').addEventListener('change', renderRoster);
+      document.getElementById('checkAllPresentBtn').addEventListener('click', () => {
+        let next = getNextArrivalOrder();
+        state.players.forEach(p => { if (!p.present) { p.present = true; p.arrivalOrder = next++; } });
+        saveState(); renderAll();
+      });
+      document.getElementById('resetDayBtn').addEventListener('click', () => {
+        state.players.forEach(p => { p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0; });
+        state.quarter = 1; state.selectedIds = []; state.lineup = {}; state.previousGkId = null;
+        saveState(); renderAll();
+      });
+
+      document.getElementById('rosterListContainer').addEventListener('click', async e => {
+        const btn = e.target.closest('button[data-action]'); if (!btn) return;
+        const { action, id } = btn.dataset;
+        const p = getPlayerById(id); if (!p) return;
+        if (action === 'toggle-present') {
+          if (p.present) openArrivalOrderModal(id);
+          else { p.present = true; p.arrivalOrder = getNextArrivalOrder(); setAttendanceForDate(p.id, getTodayISO(), true); saveState(); renderAll(); }
+        } else if (action === 'set-gk') {
+          assignManualGK(getCurrentGkId() === id ? null : id);
+        } else if (action === 'toggle-select') {
+          const i = state.selectedIds.indexOf(id);
+          if (i > -1) { state.selectedIds.splice(i, 1); Object.keys(state.lineup).forEach(k => { if (state.lineup[k] === id) delete state.lineup[k]; }); }
+          else if (state.selectedIds.length < 11) {
+            state.selectedIds.push(id);
+            const empty = FORMATIONS[state.formation].find(s => s.type !== 'GK' && !state.lineup[s.id]);
+            if (empty) state.lineup[empty.id] = id;
+          }
+          saveState(); renderAll();
+        } else if (action === 'edit') openPlayerModal(id);
+        else if (action === 'delete') {
+          if (!confirm(`${p.name} 선수를 삭제할까요?`)) return;
+          await runDelete(async remove => {
+            const epoch = authEpoch;
+            await remove('clema_players', 'id', id);
+            if (epoch !== authEpoch) return;
+            await pullAllFromSupabase(epoch);
+            state.selectedIds = state.selectedIds.filter(x => x !== id);
+            Object.keys(state.lineup).forEach(k => { if (state.lineup[k] === id) delete state.lineup[k]; });
+            if (state.previousGkId === id) state.previousGkId = null;
+            renderAll();
+            if (!await saveState()) throw new Error('선수 삭제 후 배치 저장 실패');
+          });
+        }
+      });
+
+      document.getElementById('addPlayerBtn').addEventListener('click', () => openPlayerModal(null));
+      document.getElementById('closeModalBtn').addEventListener('click', closePlayerModal);
+      document.getElementById('cancelModalBtn').addEventListener('click', closePlayerModal);
+      document.getElementById('playerForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const editId = document.getElementById('editPlayerId').value;
+        const name = document.getElementById('playerNameInput').value.trim();
+        const pos = document.getElementById('playerPosSelect').value;
+        const isMercenary = document.getElementById('playerMercenaryCheckbox').checked;
+        const stats = {};
+        document.querySelectorAll('#statSlidersContainer input[type="range"]').forEach(inp => { stats[inp.dataset.stat] = parseInt(inp.value, 10); });
+        if (editId) {
+          const p = getPlayerById(editId);
+          if (p) { p.name = name; p.pos = pos; p.isMercenary = isMercenary; p.stats = stats; }
+        } else {
+          state.players.push({ id: 'p_' + Date.now(), name, pos, isMercenary, stats, present: true, arrivalOrder: getNextArrivalOrder(), quartersPlayed: 0 });
+        }
+        saveState(); renderAll(); closePlayerModal();
+      });
+
+      document.getElementById('closeArrivalModalBtn').addEventListener('click', closeArrivalOrderModal);
+      document.getElementById('arrivalOrderForm').addEventListener('submit', e => {
+        e.preventDefault();
+        setPlayerArrivalOrder(document.getElementById('arrivalPlayerId').value, parseInt(document.getElementById('arrivalOrderInput').value, 10));
+        closeArrivalOrderModal();
+      });
+      document.getElementById('uncheckPresentBtn').addEventListener('click', () => {
+        uncheckPlayerPresent(document.getElementById('arrivalPlayerId').value);
+        closeArrivalOrderModal();
+      });
+
+      document.getElementById('closeGkModalBtn').addEventListener('click', closeGkPickerModal);
+      document.getElementById('cancelGkBtn').addEventListener('click', closeGkPickerModal);
+      document.getElementById('clearGkBtn').addEventListener('click', () => { assignManualGK(null); closeGkPickerModal(); });
+
+      document.getElementById('addAttendanceDateBtn').addEventListener('click', () => {
+        const d = document.getElementById('attendanceDateInput').value; if (!d) return;
+        state.players.forEach(p => { if (!state.attendanceLogs.some(l => l.matchDate === d && l.playerId === p.id)) setAttendanceForDate(p.id, d, false); });
+        saveState(); renderAttendanceMatrix();
+      });
+      document.getElementById('markAllPresentDateBtn').addEventListener('click', () => {
+        const d = document.getElementById('attendanceDateInput').value || getTodayISO();
+        state.players.forEach(p => setAttendanceForDate(p.id, d, true));
+        saveState(); renderAttendanceMatrix();
+      });
+      document.getElementById('markAllAbsentDateBtn').addEventListener('click', () => {
+        const d = document.getElementById('attendanceDateInput').value || getTodayISO();
+        state.players.forEach(p => setAttendanceForDate(p.id, d, false));
+        saveState(); renderAttendanceMatrix();
+      });
+      document.getElementById('attendanceTableBody').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-att-date]'); if (!btn) return;
+        const { attDate, attPlayer } = btn.dataset;
+        const ex = state.attendanceLogs.find(l => l.matchDate === attDate && l.playerId === attPlayer);
+        setAttendanceForDate(attPlayer, attDate, !(ex && ex.status));
+        saveState(); renderAttendanceMatrix();
+      });
+
+      document.getElementById('openAddMatchBtn').addEventListener('click', () => openMatchModal(null));
+      document.getElementById('closeMatchModalBtn').addEventListener('click', closeMatchModal);
+      document.getElementById('cancelMatchModalBtn').addEventListener('click', closeMatchModal);
+      document.getElementById('matchForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const editId = document.getElementById('editMatchId').value;
+        const data = {
+          matchDate: document.getElementById('matchDateInput').value,
+          opponent: document.getElementById('matchOpponentInput').value.trim(),
+          ourScore: parseInt(document.getElementById('matchOurScoreInput').value, 10) || 0,
+          oppScore: parseInt(document.getElementById('matchOppScoreInput').value, 10) || 0,
+          notes: document.getElementById('matchNotesInput').value.trim(),
+        };
+        if (editId) { const m = state.matches.find(x => x.id === editId); if (m) Object.assign(m, data); }
+        else state.matches.push({ id: 'm_' + Date.now(), ...data });
+        saveState(); renderAll(); closeMatchModal();
+      });
+      document.getElementById('matchesListContainer').addEventListener('click', async e => {
+        const btn = e.target.closest('button[data-match-action]'); if (!btn) return;
+        const { matchAction, id } = btn.dataset;
+        if (matchAction === 'events') openEventModal(id);
+        else if (matchAction === 'edit') openMatchModal(id);
+        else if (matchAction === 'delete') {
+          if (!confirm('경기 및 관련 득점/도움 기록을 삭제할까요?')) return;
+          await runDelete(async remove => {
+            const epoch = authEpoch;
+            await remove('clema_match_events', 'match_id', id, false);
+            await remove('clema_matches', 'id', id);
+            if (epoch === authEpoch) await pullAllFromSupabase(epoch);
+          });
+        }
+      });
+
+      document.getElementById('closeEventModalBtn').addEventListener('click', closeEventModal);
+      document.getElementById('eventAddForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const m = state.matches.find(x => x.id === activeEventMatchId); if (!m) return;
+        const playerId = document.getElementById('eventPlayerSelect').value;
+        const eventType = document.getElementById('eventTypeSelect').value;
+        state.matchEvents.push({ id: 'ev_' + Date.now(), matchId: activeEventMatchId, playerId, eventType });
+        setAttendanceForDate(playerId, m.matchDate, true);
+        saveState(); renderEventList(); renderAll();
+      });
+      document.getElementById('eventListContainer').addEventListener('click', async e => {
+        const btn = e.target.closest('button[data-del-ev]'); if (!btn) return;
+        const delId = btn.dataset.delEv;
+        if (!confirm('이 경기 기록을 삭제할까요?')) return;
+        await runDelete(async remove => {
+          const epoch = authEpoch;
+          await remove('clema_match_events', 'id', delId);
+          if (epoch !== authEpoch) return;
+          await pullAllFromSupabase(epoch);
+          renderEventList();
+        });
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        if (isSupabaseConnected) downloadBackup(state);
+      });
+      document.getElementById('importJsonInput').addEventListener('change', async e => {
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file || !isSupabaseConnected || exclusiveBusy) return;
+        const epoch = authEpoch;
+        exclusiveBusy = true;
+        document.getElementById('appShell').inert = true;
+        try {
+          const restored = parseBackup(await file.text());
+          await writeQueue;
+          if (epoch !== authEpoch || !isSupabaseConnected) return;
+          if (!confirm('백업 데이터를 현재 DB에 등록/수정합니다. 백업에 없는 기존 DB 데이터는 삭제하지 않습니다. 계속할까요?')) return;
+          state = restored;
+          document.getElementById('formationSelect').value = state.formation;
+          renderAll();
+          if (await saveState()) {
+            if (epoch !== authEpoch) return;
+            await pullAllFromSupabase(epoch);
+            showToast('복원 완료!', 'success');
+          }
+        } catch (err) {
+          console.error('[Backup restore]', err);
+          showToast('복원 실패: 백업 형식 또는 DB 상태를 확인하세요.', 'error');
+        } finally {
+          if (epoch === authEpoch) {
+            exclusiveBusy = false;
+            if (isSupabaseConnected) document.getElementById('appShell').inert = false;
+          }
+        }
+      });
+
+      initSupabase();
+    });
+  </script>
+</body>
+</html>

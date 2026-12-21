@@ -174,13 +174,15 @@
       <div class="flex flex-col items-center text-center gap-2">
         <img src="./icons/icon-192.png" alt="" width="76" height="76" class="w-[76px] h-[76px] rounded-2xl border border-orange-400/30 shadow-lg" />
         <h2 class="text-lg font-extrabold text-white">끌레마 FC</h2>
-        <p class="text-xs text-slate-400">팀 관계자 전용입니다. 비밀번호를 입력하세요.</p>
+        <p class="text-xs text-slate-400">팀 관계자 전용입니다. 이메일과 비밀번호를 입력하세요.</p>
       </div>
       <form id="authGateForm" class="space-y-3">
+        <input id="authEmailInput" type="email" autocomplete="username" placeholder="이메일" required
+          class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-base text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         <input id="authPasswordInput" type="password" autocomplete="current-password" placeholder="비밀번호 입력" required
           class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-center text-base font-bold tracking-widest text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         <p id="authErrorMsg" class="hidden text-xs font-semibold text-rose-400 text-center">로그인에 실패했습니다.</p>
-        <button id="authSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-lg transition">잠금 해제</button>
+        <button id="authSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-lg transition">로그인</button>
       </form>
       <button id="installGateBtn" type="button" class="app-install-btn w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-2">
         <svg aria-hidden="true" class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M12 7v8m-4-4 4 4 4-4m-6 5h4"/></svg>
@@ -198,6 +200,7 @@
           <img src="./icons/icon-192.png" alt="" width="40" height="40" class="w-10 h-10 rounded-xl border border-orange-400/30 shrink-0" />
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">끌레마 FC</h1>
+            <span id="staffRoleBadge" hidden class="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-bold whitespace-nowrap"></span>
             <span id="dbStatusBadge" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0" title="연결 상태"></span>
           </div>
         </div>
@@ -205,7 +208,7 @@
           <button id="installHeaderBtn" type="button" class="app-install-btn px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">앱 설치</button>
           <button id="openPwModalBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">비번 변경</button>
           <button id="retrySyncBtn" type="button" hidden class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 text-xs font-bold">재저장</button>
-          <button id="lockAppBtn" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">잠금</button>
+          <button id="lockAppBtn" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">로그아웃</button>
         </div>
       </div>
 
@@ -295,7 +298,7 @@
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between text-xs">
           <span class="text-slate-400">선발: <strong id="selectedCountLabel" class="text-white">0</strong>/11 · 이전 쿼터 GK: <strong id="prevGkLabel" class="text-amber-300">없음</strong></span>
-          <span class="text-slate-400">팀 평균 OVR: <strong title="GK 제외, 볼 컨트롤을 포함한 필드 능력치 6개의 평균" id="teamOvrLabel" class="text-emerald-400">0.0</strong><span class="text-slate-500"> / 10</span></span>
+          <span id="teamOvrWrap" class="text-slate-400">팀 평균 OVR: <strong title="GK 제외, 볼 컨트롤을 포함한 필드 능력치 6개의 평균" id="teamOvrLabel" class="text-emerald-400">0.0</strong><span class="text-slate-500"> / 10</span></span>
         </div>
       </section>
 
@@ -361,7 +364,7 @@
     </div>
     <!-- 4. 선수별 기록 탭 -->
     <div id="playerRecordsView" class="hidden space-y-4">
-      <div class="flex gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-1.5">
+      <div id="playerRecordsModeBar" class="flex gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-1.5">
         <button type="button" id="abilityOverviewModeBtn" aria-pressed="true" class="flex-1 rounded-xl px-3 py-2.5 text-sm font-bold bg-emerald-600 text-white">전체 능력치</button>
         <button type="button" id="playerDetailModeBtn" aria-pressed="false" class="flex-1 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-400 hover:bg-slate-800">개인 기록</button>
       </div>
@@ -485,7 +488,7 @@
             <input id="playerMercenaryCheckbox" type="checkbox" class="rounded" /> 용병
           </label>
         </div>
-        <div class="flex items-center justify-between pt-1">
+        <div id="playerModalStatsHeader" class="flex items-center justify-between pt-1">
           <span class="text-xs font-bold text-slate-300">선수 능력치</span>
           <span class="text-[10px] text-slate-400">1~10점</span>
         </div>
@@ -623,7 +626,7 @@
 	  url: 'https://qbwtbzmmyljgoeqrlkkt.supabase.co',
 	  key: 'sb_publishable_LcMoGSfdErhB2qrLaxccow_u9YQGuvL'
 	};
-    const ADMIN_EMAIL = 'manager@clema.com';
+    const STAFF_ROLE_LABELS = Object.freeze({director:'감독', coach:'코치', staff:'운영진'});
     const SUPABASE_CONFIG_KEY = 'clema_fc_supabase_cfg_v1';
     const AUTH_STORAGE_KEY = 'clema-fc-auth-v2';
 
@@ -854,6 +857,7 @@
     let supabaseClient = null;
     let isSupabaseConnected = false;
     let activeUserId = null;
+    let activeStaffRole = null;
     let authEpoch = 0;
     let writeQueue = Promise.resolve(true);
     let syncFailed = false;
@@ -893,7 +897,7 @@
     function handleSupabaseError(err, context = '') {
       console.error(`[Supabase ${context}]`, err);
       const denied = err && (err.code === '42501' || err.status === 401 || err.status === 403 || /row-level security|permission denied|jwt/i.test(err.message || ''));
-      showToast(denied ? 'DB 접근 거부: 관리자 계정과 RLS 정책을 확인하세요.' : 'DB 처리 실패: 연결 상태 및 콘솔 로그를 확인하세요.', 'error');
+      showToast(denied ? 'DB 접근 거부: 계정 역할과 RLS 정책을 확인하세요.' : 'DB 처리 실패: 연결 상태 및 콘솔 로그를 확인하세요.', 'error');
     }
 
     function showAuthError(message) {
@@ -905,7 +909,8 @@
     function setAuthBusy(busy) {
       const btn = document.getElementById('authSubmitBtn');
       btn.disabled = busy;
-      btn.textContent = busy ? '인증 확인 중...' : '잠금 해제';
+      btn.textContent = busy ? '인증 확인 중...' : '로그인';
+      document.getElementById('authEmailInput').disabled = busy;
       document.getElementById('authPasswordInput').disabled = busy;
     }
 
@@ -931,6 +936,7 @@
     function clearPrivateState() {
       authEpoch++;
       activeUserId = null;
+      activeStaffRole = null;
       isSupabaseConnected = false;
       syncFailed = false;
       exclusiveBusy = false;
@@ -952,7 +958,7 @@
       document.getElementById('rosterSearchInput').value = '';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
       [closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
-      ['eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle'].forEach(id => {
+      ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
       renderAll();
@@ -999,8 +1005,18 @@
       }
     }
 
-    function isAdmin(user) {
-      return !!user && !!ADMIN_EMAIL.trim() && String(user.email || '').toLowerCase() === ADMIN_EMAIL.trim().toLowerCase();
+    function canViewStats() { return activeStaffRole === 'director' || activeStaffRole === 'coach'; }
+    function canManagePlayers() { return activeStaffRole === 'director' || activeStaffRole === 'coach'; }
+    function applyRoleUI() {
+      const showStats = canViewStats();
+      document.getElementById('addPlayerBtn').hidden = !canManagePlayers();
+      ['teamOvrWrap','playerRecordsModeBar','playerModalStatsHeader','statSlidersContainer'].forEach(id => {
+        document.getElementById(id).hidden = !showStats;
+      });
+      const badge = document.getElementById('staffRoleBadge');
+      badge.textContent = STAFF_ROLE_LABELS[activeStaffRole] || '';
+      badge.hidden = !activeStaffRole;
+      if (!showStats) { playerRecordsMode = 'detail'; recordStatsEditor = null; }
     }
 
     // 읽기 전용. 원격 데이터가 비어 있어도 로컬 데이터를 자동 등록하지 않는다.
@@ -1105,10 +1121,19 @@
       renderAll();
     }
 
-    async function connectAdmin(user) {
-      if (!isAdmin(user)) throw new Error('허용된 관리자 계정이 아닙니다.');
+    async function connectStaff(user) {
+      if (!user?.id) throw new Error('사용자 인증 실패');
       const epoch = ++authEpoch;
       activeUserId = user.id;
+      const { data, error } = await supabaseClient.from('clema_staff_roles').select('role').eq('user_id',user.id).maybeSingle();
+      if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
+      if (error) {
+        if (['42P01','PGRST205','PGRST204'].includes(error.code)) throw new Error('Supabase SQL Editor에서 staff_roles_migration.sql을 먼저 실행하세요.');
+        throw error;
+      }
+      if (!Object.prototype.hasOwnProperty.call(STAFF_ROLE_LABELS, data?.role)) throw new Error('운영진 역할이 등록되지 않은 계정입니다.');
+      activeStaffRole = data.role;
+      playerRecordsMode = canViewStats() ? 'overview' : 'detail';
       await pullAllFromSupabase(epoch);
       if (epoch !== authEpoch || activeUserId !== user.id) throw new Error('세션이 변경되었습니다.');
       isSupabaseConnected = true;
@@ -1124,7 +1149,7 @@
         const cfg = loadSupabaseConfig();
         const url = cfg.url.trim();
         const key = cfg.key.trim();
-        if (!url || !key || !ADMIN_EMAIL.trim()) throw new Error('소스의 URL, Key, ADMIN_EMAIL을 설정하세요.');
+        if (!url || !key) throw new Error('소스의 Supabase URL, Key를 설정하세요.');
         if (!isPublicApiKey(key)) throw new Error('publishable 또는 anon Key만 사용할 수 있습니다.');
         if (!window.supabase) throw new Error('Supabase 라이브러리를 불러오지 못했습니다.');
         supabaseClient = window.supabase.createClient(url, key, {
@@ -1145,7 +1170,7 @@
         if (!data.session) return;
         const verified = await supabaseClient.auth.getUser();
         if (verified.error || !verified.data.user) throw verified.error || new Error('세션 확인 실패');
-        await connectAdmin(verified.data.user);
+        await connectStaff(verified.data.user);
       } catch (err) {
         if (supabaseClient) {
           try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch {}
@@ -1158,26 +1183,26 @@
       }
     }
 
-    async function loginAdmin(password) {
+    async function loginStaff(email, password) {
       if (!supabaseClient) {
-        showAuthError('소스의 Supabase URL, Key, ADMIN_EMAIL을 확인하세요.');
+        showAuthError('소스의 Supabase URL, Key를 확인하세요.');
         return;
       }
       setAuthBusy(true);
       try {
         const { data, error } = await supabaseClient.auth.signInWithPassword({
-          email: ADMIN_EMAIL.trim(),
+          email: email.trim(),
           password
         });
         if (error || !data.session) throw error || new Error('로그인에 실패했습니다.');
-        await connectAdmin(data.user);
-        showToast('환영합니다, 감독님!', 'success');
+        await connectStaff(data.user);
+        showToast(`환영합니다, ${STAFF_ROLE_LABELS[activeStaffRole]}님!`, 'success');
       } catch (err) {
         console.error('[Supabase login]', err);
         try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch {}
         clearPrivateState();
-        showAuthError(err.message?.includes('_migration.sql') ? err.message :
-          '로그인 또는 DB 조회 실패: 비밀번호, 관리자 계정 및 RLS 정책을 확인하세요.');
+        showAuthError(err.message?.includes('_migration.sql') || err.message?.includes('역할이 등록되지') ? err.message :
+          '로그인 또는 DB 조회 실패: 이메일, 비밀번호 및 RLS 정책을 확인하세요.');
       } finally {
         document.getElementById('authPasswordInput').value = '';
         setAuthBusy(false);
@@ -1197,11 +1222,23 @@
       if (snapshot.statsScale !== STAT_MAX || snapshot.players.some(p => !isValidPlayerStats(p.stats))) {
         throw new Error('잘못된 선수 능력치입니다. 저장을 중단합니다.');
       }
-      await upsert('clema_players', snapshot.players.map(p => ({
+      const playerRows = snapshot.players.map(p => ({
         id: p.id, name: p.name, pos: p.pos, stats: p.stats, stats_scale: STAT_MAX,
         present: !!p.present, arrival_order: p.arrivalOrder || null,
         quarters_played: p.quartersPlayed || 0, is_mercenary: !!p.isMercenary
-      })));
+      }));
+      if (canViewStats()) {
+        await upsert('clema_players', playerRows);
+      } else if (activeStaffRole === 'staff') {
+        ensureSession();
+        const rows = playerRows.map(({id,name,pos,is_mercenary,present,arrival_order,quarters_played}) =>
+          ({id,name,pos,is_mercenary,present,arrival_order,quarters_played}));
+        if (rows.length) {
+          const {error} = await supabaseClient.rpc('clema_save_existing_players', {p_rows:rows});
+          if (error) throw error;
+        }
+      } else throw new Error('계정 역할이 없습니다.');
+      ensureSession();
       await upsert('clema_matches', snapshot.matches.map(m => ({
         id: m.id, match_date: m.matchDate, opponent: m.opponent,
         our_score: m.ourScore || 0, opp_score: m.oppScore || 0, notes: m.notes || ''
@@ -1302,6 +1339,7 @@
           return;
         }
         const remove = async (table, column, value, mustExist = true) => {
+          if (table === 'clema_players' && !canManagePlayers()) throw new Error('감독/코치만 선수를 삭제할 수 있습니다.');
           if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
           const { error, count } = await supabaseClient.from(table).delete({ count: 'exact' }).eq(column, value);
           if (error) throw error;
@@ -1758,7 +1796,7 @@
       layer.innerHTML = slots.map(slot => {
         const pid = state.lineup[slot.id];
         const p = pid ? getPlayerById(pid) : null;
-        if (p) {
+        if (p && canViewStats()) {
           // GK 제외, 필드 능력치 6개(볼 컨트롤 포함)의 평균.
           const avg = (p.stats.spd + p.stats.pas + p.stats.def + p.stats.sht + p.stats.bal + p.stats.sta) / 6;
           ovrSum += avg; count += 1;
@@ -1777,7 +1815,7 @@
       document.getElementById('selectedCountLabel').textContent = state.selectedIds.length;
       const prevGk = state.previousGkId ? getPlayerById(state.previousGkId) : null;
       document.getElementById('prevGkLabel').textContent = prevGk ? prevGk.name : '없음';
-      document.getElementById('teamOvrLabel').textContent = count ? (ovrSum / count).toFixed(1) : '0.0';
+      document.getElementById('teamOvrLabel').textContent = canViewStats() ? (count ? (ovrSum / count).toFixed(1) : '0.0') : '';
       document.getElementById('quarterDisplay').textContent = `${state.quarter}Q`;
       renderNextQuarterPreview();
 
@@ -1830,7 +1868,7 @@
               <button data-action="set-gk" data-id="${escapeHtml(p.id)}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${isGk ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-amber-300'}">GK</button>
               <button data-action="toggle-select" data-id="${escapeHtml(p.id)}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${isSel ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'}">${isSel ? '선발' : '대기'}</button>
               <button data-action="edit" data-id="${escapeHtml(p.id)}" class="px-1.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px]">수정</button>
-              <button data-action="delete" data-id="${escapeHtml(p.id)}" class="px-1.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 text-[10px]">삭제</button>
+              ${canManagePlayers() ? `<button data-action="delete" data-id="${escapeHtml(p.id)}" class="px-1.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 text-[10px]">삭제</button>` : ''}
             </div>
           </div>`;
       }).join('');
@@ -2029,6 +2067,7 @@
       const content = document.getElementById('playerStatsContent');
       const editBtn = document.getElementById('recordStatsEditBtn');
       if (!section || !content || !editBtn) return;
+      if (!canViewStats()) { section.hidden = true; editBtn.hidden = true; content.textContent = ''; recordStatsEditor = null; return; }
       if (!player || recordStatsEditor?.playerId !== player.id) recordStatsEditor = null;
       section.hidden = !player;
       editBtn.hidden = !player || !!recordStatsEditor;
@@ -2086,7 +2125,7 @@
     }
 
     function beginRecordStatsEdit() {
-      if (!isSupabaseConnected || exclusiveBusy || recordStatsEditor) return;
+      if (!canViewStats() || !isSupabaseConnected || exclusiveBusy || recordStatsEditor) return;
       const player = getPlayerById(activeRecordPlayerId);
       if (!player) return;
       recordStatsEditor = {
@@ -2106,7 +2145,7 @@
 
     async function saveRecordStats(playerId) {
       const editor = recordStatsEditor;
-      if (!isSupabaseConnected || exclusiveBusy || editor?.playerId !== playerId || activeRecordPlayerId !== playerId) return false;
+      if (!canViewStats() || !isSupabaseConnected || exclusiveBusy || editor?.playerId !== playerId || activeRecordPlayerId !== playerId) return false;
       const player = getPlayerById(playerId);
       if (!player) { cancelRecordStatsEdit(); return false; }
       const stats = Object.fromEntries(STAT_META.map(({ key }) => [key, Number(editor.draft[key])]));
@@ -2149,6 +2188,7 @@
       const body = document.getElementById('abilityOverviewBody');
       const count = document.getElementById('abilityOverviewCount');
       if (!head || !body || !count) return;
+      if (!canViewStats()) { head.textContent = ''; body.textContent = ''; count.textContent = ''; return; }
       const players = sortedAbilityPlayers();
       count.textContent = `${players.length}명`;
       const columns = [{ key: 'name', label: '선수', fullLabel: '선수' }, ...STAT_META.map(meta => ({
@@ -2183,6 +2223,7 @@
     }
 
     function updatePlayerRecordsMode() {
+      if (!canViewStats()) playerRecordsMode = 'detail';
       const overview = playerRecordsMode === 'overview';
       document.getElementById('playerAbilityOverview').hidden = !overview;
       document.getElementById('playerRecordDetail').hidden = overview;
@@ -2196,7 +2237,7 @@
     }
 
     function setPlayerRecordsMode(mode) {
-      if (!['overview','detail'].includes(mode)) return;
+      if (!['overview','detail'].includes(mode) || (mode === 'overview' && !canViewStats())) return;
       playerRecordsMode = mode;
       renderPlayerRecords();
     }
@@ -2482,6 +2523,7 @@
     }
 
     function renderAll() {
+      applyRoleUI();
       renderSeasonSelect();
       renderTodayOpponents();
       renderPitch();
@@ -2634,6 +2676,8 @@
 
     function openPlayerModal(pid = null) {
       const existing = pid ? getPlayerById(pid) : null;
+      if (pid && !existing) return;
+      if (!existing && !canManagePlayers()) return;
       document.getElementById('modalTitle').textContent = existing ? '선수 정보 수정' : '새 선수 / 용병 등록';
       document.getElementById('editPlayerId').value = existing ? existing.id : '';
       document.getElementById('playerNameInput').value = existing ? existing.name : '';
@@ -2641,12 +2685,14 @@
       document.getElementById('playerMercenaryCheckbox').checked = !!(existing && existing.isMercenary);
       const stats = existing ? existing.stats : DEFAULT_PLAYER_STATS;
       const container = document.getElementById('statSlidersContainer');
-      container.innerHTML = STAT_META.map(meta => `
+      document.getElementById('playerModalStatsHeader').hidden = !canViewStats();
+      container.hidden = !canViewStats();
+      container.innerHTML = canViewStats() ? STAT_META.map(meta => `
         <label class="flex items-center justify-between gap-2 text-xs">
           <span class="w-24 text-slate-300 font-semibold">${meta.label}</span>
           <input type="range" min="1" max="${STAT_MAX}" step="1" value="${escapeHtml(stats[meta.key])}" data-stat="${meta.key}" class="flex-1 ${meta.color}" />
           <span id="sv_${meta.key}" class="w-8 shrink-0 text-right font-mono text-white">${escapeHtml(stats[meta.key])}</span>
-        </label>`).join('');
+        </label>`).join('') : '';
       container.querySelectorAll('input[type="range"]').forEach(inp => {
         inp.addEventListener('input', e => { document.getElementById(`sv_${e.target.dataset.stat}`).textContent = e.target.value; });
       });
@@ -2664,11 +2710,11 @@
     function closeArrivalOrderModal() { const m = document.getElementById('arrivalOrderModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
     function openGkPickerModal() {
       const curGk = getCurrentGkId();
-      const list = state.players.filter(p => p.present).sort((a, b) => (b.stats.gk - a.stats.gk));
+      const list = state.players.filter(p => p.present).sort((a, b) => canViewStats() ? b.stats.gk - a.stats.gk : (a.arrivalOrder || 999) - (b.arrivalOrder || 999) || a.name.localeCompare(b.name,'ko'));
       document.getElementById('gkPickerList').innerHTML = list.map(p => `
         <button data-pick-gk="${escapeHtml(p.id)}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl border ${curGk === p.id ? 'bg-amber-500/20 border-amber-400' : 'bg-slate-950 border-slate-800'} text-xs">
           <span class="font-bold text-white">${escapeHtml(p.name)}</span>
-          <span class="font-mono text-amber-300">GK ${escapeHtml(p.stats.gk)}/${STAT_MAX}</span>
+          ${canViewStats() ? `<span class="font-mono text-amber-300">GK ${escapeHtml(p.stats.gk)}/${STAT_MAX}</span>` : ''}
         </button>`).join('');
       document.getElementById('gkPickerList').querySelectorAll('button[data-pick-gk]').forEach(b => {
         b.addEventListener('click', () => { assignManualGK(b.dataset.pickGk); closeGkPickerModal(); });
@@ -2740,7 +2786,7 @@
 
       document.getElementById('authGateForm').addEventListener('submit', async e => {
         e.preventDefault();
-        await loginAdmin(document.getElementById('authPasswordInput').value);
+        await loginStaff(document.getElementById('authEmailInput').value, document.getElementById('authPasswordInput').value);
       });
 
       document.getElementById('lockAppBtn').addEventListener('click', lockApp);
@@ -2777,7 +2823,7 @@
       document.getElementById('navAttendanceBtn').addEventListener('click', () => switchMainTab('attendance'));
       document.getElementById('navMatchesBtn').addEventListener('click', () => switchMainTab('matches'));
       document.getElementById('navPlayerRecordsBtn').addEventListener('click', () => {
-        playerRecordsMode = 'overview';
+        playerRecordsMode = canViewStats() ? 'overview' : 'detail';
         switchMainTab('records');
       });
       document.getElementById('abilityOverviewModeBtn').addEventListener('click', () => setPlayerRecordsMode('overview'));
@@ -2955,6 +3001,7 @@
         } else if (action === 'records') openPlayerRecords(id);
         else if (action === 'edit') openPlayerModal(id);
         else if (action === 'delete') {
+          if (!canManagePlayers()) return;
           if (!confirm(`${p.name} 선수를 삭제할까요?\n해당 선수의 출전 이력도 삭제됩니다.`)) return;
           await runDelete(async remove => {
             const epoch = authEpoch;
@@ -2976,15 +3023,23 @@
       document.getElementById('playerForm').addEventListener('submit', e => {
         e.preventDefault();
         const editId = document.getElementById('editPlayerId').value;
+        if (!editId && !canManagePlayers()) return;
+        if (editId && !getPlayerById(editId)) return;
         const name = document.getElementById('playerNameInput').value.trim();
         const pos = document.getElementById('playerPosSelect').value;
         const isMercenary = document.getElementById('playerMercenaryCheckbox').checked;
-        const stats = {};
-        document.querySelectorAll('#statSlidersContainer input[type="range"]').forEach(inp => { stats[inp.dataset.stat] = Number(inp.value); });
-        if (!isValidPlayerStats(stats)) { showToast('능력치는 1~10 사이 정수로 입력하세요.', 'warn'); return; }
+        const stats = canViewStats() ? {} : { ...DEFAULT_PLAYER_STATS };
+        if (!name) { showToast('선수 이름을 입력하세요.', 'warn'); return; }
+        if (canViewStats()) {
+          document.querySelectorAll('#statSlidersContainer input[type="range"]').forEach(inp => { stats[inp.dataset.stat] = Number(inp.value); });
+          if (!isValidPlayerStats(stats)) { showToast('능력치는 1~10 사이 정수로 입력하세요.', 'warn'); return; }
+        }
         if (editId) {
           const p = getPlayerById(editId);
-          if (p) { p.name = name; p.pos = pos; p.isMercenary = isMercenary; p.stats = { ...p.stats, ...stats }; }
+          if (p) {
+            p.name = name; p.pos = pos; p.isMercenary = isMercenary;
+            if (canViewStats()) p.stats = { ...p.stats, ...stats };
+          }
         } else {
           const player = { id: 'p_' + Date.now(), name, pos, isMercenary, stats, present: false, arrivalOrder: null, quartersPlayed: 0 };
           state.players.push(player);

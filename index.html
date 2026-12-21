@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>끌레마 FC</title>
+  <meta name="theme-color" content="#0b1117" />
+  <meta name="description" content="끌레마 FC 선수, 출석 및 경기 관리" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="48x48" href="./icons/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="끌레마 FC" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -23,6 +31,17 @@
     [hidden] { display: none !important; }
     #appShell:not([hidden]) { display: contents; }
     body { background-color: #0b1117; color: #f1f5f9; }
+    #installHelpDialog {
+      background: #111b24; color: #f1f5f9; border: 1px solid #35465a;
+      border-radius: 20px; width: min(92vw, 390px); padding: 22px;
+      margin: auto; box-shadow: 0 24px 80px #000a;
+    }
+    #installHelpDialog::backdrop { background: rgba(0, 0, 0, .76); }
+    #installHelpDialog h2 { font-size: 17px; font-weight: 800; margin-bottom: 12px; }
+    #installHelpDialog p { font-size: 13px; color: #cbd5e1; line-height: 1.65; }
+    #installHelpDialog ol { list-style: decimal; padding-left: 20px; margin: 12px 0; font-size: 13px; line-height: 1.9; }
+    #installHelpDialog button { width: 100%; padding: 10px; border-radius: 12px; font-weight: 700; background: #047857; margin-top: 8px; }
+    .app-install-btn { min-height: 36px; }
     .pitch-bg {
       background: repeating-linear-gradient(0deg, #16422e 0px, #16422e 42px, #1b4f37 42px, #1b4f37 84px);
       box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
@@ -44,12 +63,7 @@
   <div id="authGateOverlay" class="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/95 backdrop-blur-md p-4">
     <div class="w-full max-w-sm bg-slate-900 border border-slate-700/80 rounded-3xl p-6 shadow-2xl space-y-5">
       <div class="flex flex-col items-center text-center gap-2">
-        <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-          </svg>
-        </div>
+        <img src="./icons/icon-192.png" alt="" width="76" height="76" class="w-[76px] h-[76px] rounded-2xl border border-orange-400/30 shadow-lg" />
         <h2 class="text-lg font-extrabold text-white">끌레마 FC</h2>
         <p class="text-xs text-slate-400">팀 관계자 전용입니다. 비밀번호를 입력하세요.</p>
       </div>
@@ -59,6 +73,10 @@
         <p id="authErrorMsg" class="hidden text-xs font-semibold text-rose-400 text-center">로그인에 실패했습니다.</p>
         <button id="authSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-lg transition">잠금 해제</button>
       </form>
+      <button id="installGateBtn" type="button" class="app-install-btn w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-2">
+        <svg aria-hidden="true" class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M12 7v8m-4-4 4 4 4-4m-6 5h4"/></svg>
+        앱 설치 / 홈 화면 추가
+      </button>
     </div>
   </div>
 
@@ -68,19 +86,14 @@
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400 shrink-0">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="10"></circle>
-              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
-              <path d="M2 12h20"></path>
-            </svg>
-          </div>
+          <img src="./icons/icon-192.png" alt="" width="40" height="40" class="w-10 h-10 rounded-xl border border-orange-400/30 shrink-0" />
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">끌레마 FC</h1>
             <span id="dbStatusBadge" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0" title="연결 상태"></span>
           </div>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
+          <button id="installHeaderBtn" type="button" class="app-install-btn px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">앱 설치</button>
           <button id="openPwModalBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">비번 변경</button>
           <button id="exportJsonBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">백업</button>
           <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
@@ -337,6 +350,14 @@
 
   </div><!-- appShell -->
 
+  <dialog id="installHelpDialog" aria-labelledby="installHelpTitle">
+    <h2 id="installHelpTitle">끌레마 FC 바로가기 만들기</h2>
+    <p id="installHelpMessage"></p>
+    <ol id="installHelpSteps"></ol>
+    <p id="installHelpNote"></p>
+    <button id="installHelpClose" type="button">확인</button>
+  </dialog>
+
   <!-- 토스트 -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-[300] space-y-2 pointer-events-none"></div>
 
@@ -348,7 +369,6 @@
 	  key: 'sb_publishable_LcMoGSfdErhB2qrLaxccow_u9YQGuvL'
 	};
     const ADMIN_EMAIL = 'manager@clema.com';
-    const STORAGE_KEY = 'clema_fc_state_v1'; // 이전 버전의 로컬 데이터 백업용
     const SUPABASE_CONFIG_KEY = 'clema_fc_supabase_cfg_v1';
     const AUTH_STORAGE_KEY = 'clema-fc-auth-v2';
 
@@ -618,9 +638,6 @@
       isSupabaseConnected = true;
       syncFailed = false;
       updateDbStatusUI();
-      try {
-        document.getElementById('legacyBackupBtn').hidden = !localStorage.getItem(STORAGE_KEY);
-      } catch {}
       hideAuthGate();
     }
 
@@ -1537,5 +1554,6 @@
       initSupabase();
     });
   </script>
+  <script src="./pwa.js"></script>
 </body>
 </html>

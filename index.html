@@ -108,6 +108,22 @@
     .quarter-records-scroll th:first-child, .quarter-records-scroll td:first-child { position: sticky; left: 0; z-index: 1; background: #0f172a; box-shadow: 4px 0 8px #02061766; }
     .quarter-records-scroll th, .quarter-records-scroll td { padding: 9px 10px; border-bottom: 1px solid #334155; }
     .quarter-records-scroll th { background: #1e293b; color: #cbd5e1; }
+    .ability-overview-scroll { overflow: auto; max-height: min(65vh, 580px); border: 1px solid #334155; border-radius: 12px; }
+    .ability-overview-table { width: 100%; min-width: 350px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
+    .ability-overview-table th, .ability-overview-table td { text-align: center; border-bottom: 1px solid #334155; }
+    .ability-overview-table thead th { position: sticky; top: 0; z-index: 2; background: #1e293b; color: #cbd5e1; }
+    .ability-overview-table th:first-child, .ability-overview-table td:first-child { width: 100px; position: sticky; left: 0; z-index: 1; text-align: left; background: #0f172a; box-shadow: 2px 0 5px #02061755; }
+    .ability-overview-table thead th:first-child { z-index: 3; background: #1e293b; }
+    .ability-overview-table tbody tr:last-child td { border-bottom: 0; }
+    .ability-overview-table td { padding: 8px 2px; color: #f1f5f9; font-variant-numeric: tabular-nums; font-weight: 700; }
+    .ability-overview-table td:first-child { padding: 4px 8px; }
+    .ability-overview-table tbody tr:hover td:first-child { background: #1e293b; }
+    .ability-sort-button { width: 100%; border: 0; padding: 10px 2px; font-size: 11px; font-weight: 700; color: inherit; white-space: nowrap; cursor: pointer; }
+    .ability-sort-button:hover, .ability-sort-button:focus-visible, .ability-sort-button[aria-pressed="true"] { color: #6ee7b7; }
+    .ability-name-button { display: flex; flex-direction: column; width: 100%; min-height: 34px; align-items: flex-start; justify-content: center; text-align: left; color: #f1f5f9; font-size: 12px; font-weight: 800; overflow-wrap: anywhere; cursor: pointer; }
+    .ability-name-button:hover, .ability-name-button:focus-visible { color: #6ee7b7; }
+    .ability-name-position { color: #94a3b8; font-size: 10px; font-weight: 500; }
+    @media (min-width: 640px) { .ability-overview-table th:first-child, .ability-overview-table td:first-child { width: 155px; } .ability-overview-table, .ability-name-button { font-size: 13px; } .ability-sort-button { font-size: 12px; } }
     @media (min-width: 740px) {
       .formation-guide-grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 20px; }
     }
@@ -344,6 +360,24 @@
     </div>
     <!-- 4. 선수별 기록 탭 -->
     <div id="playerRecordsView" class="hidden space-y-4">
+      <div class="flex gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-1.5">
+        <button type="button" id="abilityOverviewModeBtn" aria-pressed="true" class="flex-1 rounded-xl px-3 py-2.5 text-sm font-bold bg-emerald-600 text-white">전체 능력치</button>
+        <button type="button" id="playerDetailModeBtn" aria-pressed="false" class="flex-1 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-400 hover:bg-slate-800">개인 기록</button>
+      </div>
+      <section id="playerAbilityOverview" class="bg-slate-900 border border-slate-800 rounded-3xl p-3 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-base font-extrabold text-white">전체 선수 능력치 <span id="abilityOverviewCount" class="ml-1 text-xs text-emerald-300 font-bold"></span></h2>
+          <span class="text-xs text-slate-400">현재 능력치 · 10점 만점</span>
+        </div>
+        <div class="ability-overview-scroll" tabindex="0" aria-label="전체 선수 능력치 비교표">
+          <table class="ability-overview-table">
+            <thead id="abilityOverviewHead"></thead>
+            <tbody id="abilityOverviewBody"></tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-400">열 제목을 눌러 정렬하고, 선수 이름을 누르면 개인 기록과 능력치 수정 화면으로 이동합니다.</p>
+      </section>
+      <div id="playerRecordDetail" hidden class="space-y-4">
       <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-base font-extrabold text-white">선수별 기록</h2>
@@ -371,6 +405,7 @@
         <div id="playerRecordHistory" class="space-y-2"></div>
         <p class="text-[11px] text-slate-400 leading-relaxed">출전은 쿼터 확정 기록 기준입니다. 과거 출석이나 공격포인트만 남은 경기에는 실제 포지션을 추정하지 않습니다.</p>
       </section>
+      </div>
     </div>
     <!-- 5. 날짜별 쿼터 출전 현황 (확정 기록만) -->
     <div id="quarterRecordsView" class="hidden space-y-4">
@@ -822,6 +857,8 @@
     let activeEventMatchId = null;
     let activeRecordPlayerId = null;
     let recordStatsEditor = null;
+    let playerRecordsMode = 'overview';
+    let abilityOverviewSort = { key: 'name', direction: 1 };
     let activeAppearanceLinkMatchId = null;
     let timerMode = 'match';
     let timerSeconds = 25 * 60;
@@ -897,6 +934,8 @@
       syncedAppearances.clear();
       activeRecordPlayerId = null;
       recordStatsEditor = null;
+      playerRecordsMode = 'overview';
+      abilityOverviewSort = { key: 'name', direction: 1 };
       activeSeasonYear = getTodayISO().slice(0,4);
       activeQuarterRecordsDate = getTodayISO();
       document.getElementById('attendanceDateInput').value = getTodayISO();
@@ -2066,7 +2105,73 @@
       return false;
     }
 
+    function sortedAbilityPlayers() {
+      const { key, direction } = abilityOverviewSort;
+      const compareName = (a, b) => a.name.localeCompare(b.name, 'ko') || a.id.localeCompare(b.id);
+      return [...state.players].sort((a, b) => {
+        if (key === 'name') return direction * compareName(a, b);
+        return direction * (a.stats[key] - b.stats[key]) || compareName(a, b);
+      });
+    }
+
+    function renderAbilityOverview() {
+      const head = document.getElementById('abilityOverviewHead');
+      const body = document.getElementById('abilityOverviewBody');
+      const count = document.getElementById('abilityOverviewCount');
+      if (!head || !body || !count) return;
+      const players = sortedAbilityPlayers();
+      count.textContent = `${players.length}명`;
+      const columns = [{ key: 'name', label: '선수' }, ...STAT_META.map(meta => ({ key: meta.key, label: meta.label.split('(')[0] }))];
+      head.innerHTML = `<tr>${columns.map(({ key, label }) => {
+        const active = abilityOverviewSort.key === key;
+        const direction = abilityOverviewSort.direction;
+        return `<th scope="col" aria-sort="${active ? (direction === 1 ? 'ascending' : 'descending') : 'none'}">
+          <button type="button" class="ability-sort-button" data-ability-sort="${key}" aria-pressed="${active}" title="${escapeHtml(label)} 정렬">${escapeHtml(label)}${active ? (direction === 1 ? ' ▴' : ' ▾') : ''}</button>
+        </th>`;
+      }).join('')}</tr>`;
+      body.innerHTML = players.map(player =>
+        `<tr data-ability-player-row="${escapeHtml(player.id)}">
+          <td><button type="button" data-ability-player="${escapeHtml(player.id)}" class="ability-name-button" title="${escapeHtml(player.name)} 개인 기록 보기">
+            <span>${escapeHtml(player.name)}</span><span class="ability-name-position">${escapeHtml(player.pos)}${player.isMercenary ? ' · 용병' : ''}</span>
+          </button></td>
+          ${STAT_META.map(({ key }) => {
+            const value = player.stats[key];
+            const shade = (0.04 + value / STAT_MAX * 0.25).toFixed(3);
+            return `<td data-ability-key="${key}" style="background-color:rgba(16,185,129,${shade})">${escapeHtml(value)}</td>`;
+          }).join('')}
+        </tr>`
+      ).join('') || '<tr><td colspan="7" style="text-align:center;padding:18px;color:#94a3b8">등록된 선수가 없습니다.</td></tr>';
+    }
+
+    function sortAbilityOverview(key) {
+      if (key !== 'name' && !STAT_META.some(meta => meta.key === key)) return;
+      if (abilityOverviewSort.key === key) abilityOverviewSort.direction *= -1;
+      else abilityOverviewSort = { key, direction: key === 'name' ? 1 : -1 };
+      renderAbilityOverview();
+    }
+
+    function updatePlayerRecordsMode() {
+      const overview = playerRecordsMode === 'overview';
+      document.getElementById('playerAbilityOverview').hidden = !overview;
+      document.getElementById('playerRecordDetail').hidden = overview;
+      const overviewBtn = document.getElementById('abilityOverviewModeBtn');
+      const detailBtn = document.getElementById('playerDetailModeBtn');
+      const cls = 'flex-1 rounded-xl px-3 py-2.5 text-sm font-bold ';
+      overviewBtn.className = cls + (overview ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:bg-slate-800');
+      detailBtn.className = cls + (!overview ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:bg-slate-800');
+      overviewBtn.setAttribute?.('aria-pressed', String(overview));
+      detailBtn.setAttribute?.('aria-pressed', String(!overview));
+    }
+
+    function setPlayerRecordsMode(mode) {
+      if (!['overview','detail'].includes(mode)) return;
+      playerRecordsMode = mode;
+      renderPlayerRecords();
+    }
+
     function renderPlayerRecords() {
+      renderAbilityOverview();
+      updatePlayerRecordsMode();
       const select = document.getElementById('playerRecordSelect');
       const summary = document.getElementById('playerRecordSummary');
       const positionSummary = document.getElementById('playerPositionSummary');
@@ -2118,6 +2223,7 @@
 
     function openPlayerRecords(playerId) {
       if (!selectRecordPlayer(playerId)) return;
+      playerRecordsMode = 'detail';
       switchMainTab('records');
       window.scrollTo({top:0,behavior:'auto'});
     }
@@ -2638,7 +2744,20 @@
       document.getElementById('navTacticsBtn').addEventListener('click', () => switchMainTab('tactics'));
       document.getElementById('navAttendanceBtn').addEventListener('click', () => switchMainTab('attendance'));
       document.getElementById('navMatchesBtn').addEventListener('click', () => switchMainTab('matches'));
-      document.getElementById('navPlayerRecordsBtn').addEventListener('click', () => switchMainTab('records'));
+      document.getElementById('navPlayerRecordsBtn').addEventListener('click', () => {
+        playerRecordsMode = 'overview';
+        switchMainTab('records');
+      });
+      document.getElementById('abilityOverviewModeBtn').addEventListener('click', () => setPlayerRecordsMode('overview'));
+      document.getElementById('playerDetailModeBtn').addEventListener('click', () => setPlayerRecordsMode('detail'));
+      document.getElementById('abilityOverviewHead').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-ability-sort]');
+        if (btn) sortAbilityOverview(btn.dataset.abilitySort);
+      });
+      document.getElementById('abilityOverviewBody').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-ability-player]');
+        if (btn) openPlayerRecords(btn.dataset.abilityPlayer);
+      });
       document.getElementById('navQuarterRecordsBtn').addEventListener('click', () => switchMainTab('quarters'));
       document.getElementById('seasonSelect').addEventListener('change', e => changeSeason(e.target.value));
       document.getElementById('quarterRecordsDate').addEventListener('change', e => {

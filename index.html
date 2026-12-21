@@ -138,34 +138,6 @@
       background: repeating-linear-gradient(0deg, #16422e 0px, #16422e 42px, #1b4f37 42px, #1b4f37 84px);
       box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
     }
-    .roster-stat-grid {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 5px;
-    }
-    .roster-stat-tile {
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      min-width: 0; min-height: 42px; gap: 2px; padding: 4px;
-      background: #17212e; border: 1px solid #29384a; border-radius: 8px;
-      cursor: pointer; color: #f1f5f9; text-align: center;
-    }
-    .roster-stat-tile:hover, .roster-stat-tile:focus-visible { border-color: #34d399; background: #1b3034; }
-    .roster-stat-tile:focus-visible, .roster-stat-input:focus-visible { outline: 2px solid #34d399; outline-offset: 1px; }
-    .roster-stat-label { color: #a5b4c6; font-size: 10px; line-height: 1.2; white-space: nowrap; }
-    .roster-stat-value { font-size: 14px; line-height: 1.25; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .roster-stat-track { width: 100%; height: 3px; border-radius: 4px; background: #354457; overflow: hidden; }
-    .roster-stat-fill { height: 100%; display: block; border-radius: 4px; background: #34d399; }
-    .roster-stat-input {
-      width: 100%; min-width: 0; height: 36px; padding: 4px 1px;
-      box-sizing: border-box; text-align: center; font-size: 16px; font-weight: 700;
-      font-variant-numeric: tabular-nums; color: #f1f5f9; background: #0b1522;
-      border: 1px solid #475569; border-radius: 7px; appearance: textfield;
-    }
-    .roster-stat-input::-webkit-inner-spin-button, .roster-stat-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-    .roster-stat-edit-label { display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 4px; }
-    @media (max-width: 380px) {
-      .roster-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    }
     .player-card-pitch {
       transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
@@ -328,7 +300,6 @@
           <button id="checkAllPresentBtn" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">전체 출석</button>
           <button id="resetDayBtn" class="flex-1 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-bold">당일 초기화</button>
         </div>
-        <p class="text-[10px] text-slate-400">능력치 10점 만점 · 점수를 누르면 바로 수정</p>
         <div id="rosterListContainer" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
       </section>
     </div>
@@ -380,6 +351,16 @@
           <select id="playerRecordSelect" class="flex-1 min-w-[145px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"></select>
         </div>
         <div id="playerRecordSummary"></div>
+      </section>
+      <section id="playerStatsSection" hidden class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-baseline gap-2">
+            <h3 class="text-sm font-extrabold text-white">현재 능력치</h3>
+            <span class="text-[11px] text-slate-400">10점 만점</span>
+          </div>
+          <button type="button" id="recordStatsEditBtn" data-record-stats-action="edit" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">능력치 수정</button>
+        </div>
+        <div id="playerStatsContent"></div>
       </section>
       <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
         <h3 class="text-sm font-extrabold text-white">실제 출전 포지션</h3>
@@ -837,10 +818,10 @@
     let writeQueue = Promise.resolve(true);
     let syncFailed = false;
     let exclusiveBusy = false;
-    let rosterStatEditor = null;
     let swapSlotId = null;
     let activeEventMatchId = null;
     let activeRecordPlayerId = null;
+    let recordStatsEditor = null;
     let activeAppearanceLinkMatchId = null;
     let timerMode = 'match';
     let timerSeconds = 25 * 60;
@@ -912,10 +893,10 @@
       syncFailed = false;
       exclusiveBusy = false;
       state = createEmptyState();
-      rosterStatEditor = null;
       syncedAttendance.clear();
       syncedAppearances.clear();
       activeRecordPlayerId = null;
+      recordStatsEditor = null;
       activeSeasonYear = getTodayISO().slice(0,4);
       activeQuarterRecordsDate = getTodayISO();
       document.getElementById('attendanceDateInput').value = getTodayISO();
@@ -1749,117 +1730,20 @@
       });
     }
 
-    function rosterStatsMarkup(player) {
-      const editor = rosterStatEditor?.playerId === player.id ? rosterStatEditor : null;
-      if (!editor) {
-        return `<div class="roster-stat-grid mt-2">${STAT_META.map(meta => {
-          const value = player.stats[meta.key];
-          const label = meta.label.split('(')[0];
-          return `<button type="button" class="roster-stat-tile" data-action="edit-stats" data-id="${escapeHtml(player.id)}" data-stat-key="${meta.key}" aria-label="${escapeHtml(player.name)} ${escapeHtml(label)} ${escapeHtml(value)}점 수정" title="${escapeHtml(meta.label)}: ${escapeHtml(value)}/${STAT_MAX} · 수정">
-            <span class="roster-stat-label">${escapeHtml(label)}</span>
-            <span class="roster-stat-value">${escapeHtml(value)}</span>
-            <span class="roster-stat-track" aria-hidden="true"><span class="roster-stat-fill" style="width:${value / STAT_MAX * 100}%"></span></span>
-          </button>`;
-        }).join('')}</div>`;
-      }
-      return `<form data-roster-stats-form="${escapeHtml(player.id)}" class="mt-2 pt-2 border-t border-slate-700 space-y-2">
-        <div class="roster-stat-grid">${STAT_META.map(meta => `<label class="roster-stat-edit-label">
-          <span class="roster-stat-label">${escapeHtml(meta.label.split('(')[0])}</span>
-          <input class="roster-stat-input" type="number" inputmode="numeric" min="1" max="${STAT_MAX}" step="1" required data-roster-stat="${meta.key}" value="${escapeHtml(editor.draft[meta.key])}" aria-label="${escapeHtml(player.name)} ${escapeHtml(meta.label)}" />
-        </label>`).join('')}</div>
-        <div class="flex flex-wrap items-center justify-end gap-2">
-          <span class="text-[10px] text-emerald-300 mr-auto">능력치 수정 중</span>
-          <button type="button" data-action="cancel-stats" data-id="${escapeHtml(player.id)}" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300">취소</button>
-          <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white">능력치 저장</button>
-        </div>
-      </form>`;
-    }
-
-    function rosterEditDirty() {
-      return !!rosterStatEditor && STAT_META.some(({ key }) =>
-        rosterStatEditor.draft[key] !== String(rosterStatEditor.original[key]));
-    }
-
-    function focusRosterStat(key) {
-      if (!STAT_META.some(meta => meta.key === key)) return;
-      const input = document.getElementById('rosterListContainer').querySelector?.(`[data-roster-stat="${key}"]`);
-      if (input) { input.focus(); try { input.select(); } catch {} }
-    }
-
-    function beginRosterStatEdit(id, key) {
-      if (!isSupabaseConnected || exclusiveBusy) return;
-      const player = getPlayerById(id);
-      if (!player || !STAT_META.some(meta => meta.key === key)) return;
-      if (rosterStatEditor?.playerId === id) { focusRosterStat(key); return; }
-      if (rosterEditDirty()) {
-        showToast('수정 중인 선수의 능력치를 먼저 저장하거나 취소하세요.', 'warn');
-        return;
-      }
-      rosterStatEditor = {
-        playerId: id,
-        original: { ...player.stats },
-        draft: Object.fromEntries(STAT_META.map(({ key: stat }) => [stat, String(player.stats[stat])]))
-      };
-      renderRoster();
-      focusRosterStat(key);
-    }
-
-    function cancelRosterStatEdit(id) {
-      if (rosterStatEditor?.playerId !== id) return;
-      rosterStatEditor = null;
-      renderRoster();
-    }
-
-    async function saveRosterStats(id) {
-      const editor = rosterStatEditor;
-      if (!isSupabaseConnected || exclusiveBusy || editor?.playerId !== id) return false;
-      const player = getPlayerById(id);
-      if (!player) { cancelRosterStatEdit(id); return false; }
-      const stats = Object.fromEntries(STAT_META.map(({ key }) => [key, Number(editor.draft[key])]));
-      if (!isValidPlayerStats(stats)) {
-        showToast('능력치는 1~10 사이 정수로 입력하세요.', 'warn');
-        return false;
-      }
-      if (STAT_META.some(({ key }) => player.stats[key] !== editor.original[key])) {
-        showToast('선수 능력치가 변경되었습니다. 다시 확인 후 수정하세요.', 'warn');
-        cancelRosterStatEdit(id);
-        return false;
-      }
-      if (STAT_META.every(({ key }) => player.stats[key] === stats[key])) {
-        cancelRosterStatEdit(id);
-        return true;
-      }
-      player.stats = { ...player.stats, ...stats };
-      rosterStatEditor = null;
-      const epoch = authEpoch;
-      const pending = saveState();
-      renderAll();
-      if (await pending && epoch === authEpoch) {
-        showToast('선수 능력치를 저장했습니다.', 'success');
-        return true;
-      }
-      // 기존 저장 실패 및 재저장 버튼을 따르며 성공 메시지는 서버 저장 완료 후에만 표시.
-      return false;
-    }
-
     function renderRoster() {
-      if (rosterStatEditor && !getPlayerById(rosterStatEditor.playerId)) rosterStatEditor = null;
       const q = document.getElementById('rosterSearchInput').value.trim().toLowerCase();
       const filter = document.getElementById('rosterTypeFilter').value;
-      // 검색/종류 필터를 변경하더라도 현재 수정 중인 선수는 숨기지 않는다.
       const list = state.players
-        .filter(p => rosterStatEditor?.playerId === p.id || (p.name.toLowerCase().includes(q) &&
-          (filter === 'all' || (filter === 'mercenary' ? p.isMercenary : !p.isMercenary))))
+        .filter(p => p.name.toLowerCase().includes(q))
+        .filter(p => filter === 'all' ? true : (filter === 'mercenary' ? p.isMercenary : !p.isMercenary))
         .sort((a, b) => (a.present === b.present ? (a.arrivalOrder || 999) - (b.arrivalOrder || 999) : (a.present ? -1 : 1)));
 
       const container = document.getElementById('rosterListContainer');
-      const scrollTop = container.scrollTop || 0;
       container.innerHTML = list.map(p => {
         const isSel = state.selectedIds.includes(p.id);
         const isGk = getCurrentGkId() === p.id;
         return `
-          <div class="bg-slate-950 border ${isSel ? 'border-emerald-500/60' : 'border-slate-800'} rounded-2xl px-2.5 py-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 bg-slate-950 border ${isSel ? 'border-emerald-500/60' : 'border-slate-800'} rounded-2xl px-2.5 py-2">
             <div class="flex items-center gap-2 min-w-0">
               <button data-action="toggle-present" data-id="${escapeHtml(p.id)}"
                 class="w-7 h-7 rounded-lg font-mono text-xs font-extrabold shrink-0 ${p.present ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}">
@@ -1879,11 +1763,8 @@
               <button data-action="edit" data-id="${escapeHtml(p.id)}" class="px-1.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px]">수정</button>
               <button data-action="delete" data-id="${escapeHtml(p.id)}" class="px-1.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 text-[10px]">삭제</button>
             </div>
-            </div>
-            ${rosterStatsMarkup(p)}
           </div>`;
       }).join('');
-      container.scrollTop = scrollTop;
     }
 
     function renderAttendanceMatrix() {
@@ -2073,6 +1954,118 @@
       };
     }
 
+    // 선수별 기록의 능력치는 선택한 연도의 과거 점수가 아니라 현재 등록값이다.
+    function renderRecordStats(player) {
+      const section = document.getElementById('playerStatsSection');
+      const content = document.getElementById('playerStatsContent');
+      const editBtn = document.getElementById('recordStatsEditBtn');
+      if (!section || !content || !editBtn) return;
+      if (!player || recordStatsEditor?.playerId !== player.id) recordStatsEditor = null;
+      section.hidden = !player;
+      editBtn.hidden = !player || !!recordStatsEditor;
+      if (!player) { content.textContent = ''; return; }
+      if (!recordStatsEditor) {
+        content.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4">
+          ${STAT_META.map(meta => {
+            const value = player.stats[meta.key];
+            const width = value / STAT_MAX * 100;
+            return `<div class="min-w-0 space-y-1.5">
+              <div class="flex justify-between items-center gap-1 text-xs">
+                <span class="text-slate-300 font-semibold">${escapeHtml(meta.label.split('(')[0])}</span>
+                <span class="font-extrabold font-mono text-white">${escapeHtml(value)}<span class="text-slate-500 font-normal">/10</span></span>
+              </div>
+              <div class="h-2 rounded-full bg-slate-800 overflow-hidden" role="meter" aria-label="${escapeHtml(meta.label)}" aria-valuemin="0" aria-valuemax="${STAT_MAX}" aria-valuenow="${escapeHtml(value)}">
+                <div class="h-full rounded-full bg-emerald-400" style="width:${width}%"></div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+        return;
+      }
+      content.innerHTML = `<form data-record-stats-form="${escapeHtml(player.id)}" class="space-y-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          ${STAT_META.map(meta => `<label class="block min-w-0 space-y-1">
+            <span class="block text-xs font-semibold text-slate-300">${escapeHtml(meta.label)}</span>
+            <input type="number" inputmode="numeric" min="1" max="${STAT_MAX}" step="1" required
+              data-record-stat="${meta.key}" value="${escapeHtml(recordStatsEditor.draft[meta.key])}"
+              class="w-full min-w-0 bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-lg px-3 py-2 text-base font-bold font-mono text-white" />
+          </label>`).join('')}
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[11px] text-slate-400">1~10 사이의 정수</span>
+          <div class="flex items-center gap-2">
+            <button type="button" data-record-stats-action="cancel" class="px-4 py-2 bg-slate-800 rounded-lg text-xs font-bold text-slate-300">취소</button>
+            <button type="submit" class="px-4 py-2 bg-emerald-600 rounded-lg text-xs font-bold text-white">저장</button>
+          </div>
+        </div>
+      </form>`;
+    }
+
+    function recordStatsDirty() {
+      return !!recordStatsEditor && STAT_META.some(({ key }) =>
+        recordStatsEditor.draft[key] !== String(recordStatsEditor.original[key]));
+    }
+
+    function selectRecordPlayer(playerId) {
+      if (!getPlayerById(playerId)) return false;
+      if (recordStatsEditor && recordStatsEditor.playerId !== playerId) {
+        if (recordStatsDirty() && !confirm('저장하지 않은 능력치 수정 내용이 있습니다. 취소하고 다른 선수 기록을 볼까요?')) return false;
+        recordStatsEditor = null;
+      }
+      activeRecordPlayerId = playerId;
+      return true;
+    }
+
+    function beginRecordStatsEdit() {
+      if (!isSupabaseConnected || exclusiveBusy || recordStatsEditor) return;
+      const player = getPlayerById(activeRecordPlayerId);
+      if (!player) return;
+      recordStatsEditor = {
+        playerId: player.id,
+        original: { ...player.stats },
+        draft: Object.fromEntries(STAT_META.map(({ key }) => [key, String(player.stats[key])]))
+      };
+      renderRecordStats(player);
+      const input = document.getElementById('playerStatsContent').querySelector?.('[data-record-stat="spd"]');
+      if (input) { input.focus(); try { input.select(); } catch {} }
+    }
+
+    function cancelRecordStatsEdit() {
+      recordStatsEditor = null;
+      renderRecordStats(getPlayerById(activeRecordPlayerId));
+    }
+
+    async function saveRecordStats(playerId) {
+      const editor = recordStatsEditor;
+      if (!isSupabaseConnected || exclusiveBusy || editor?.playerId !== playerId || activeRecordPlayerId !== playerId) return false;
+      const player = getPlayerById(playerId);
+      if (!player) { cancelRecordStatsEdit(); return false; }
+      const stats = Object.fromEntries(STAT_META.map(({ key }) => [key, Number(editor.draft[key])]));
+      if (!isValidPlayerStats(stats)) {
+        showToast('능력치는 1~10 사이 정수로 입력하세요.', 'warn');
+        return false;
+      }
+      if (STAT_META.some(({ key }) => player.stats[key] !== editor.original[key])) {
+        showToast('선수 능력치가 변경되었습니다. 다시 확인 후 수정하세요.', 'warn');
+        cancelRecordStatsEdit();
+        return false;
+      }
+      if (STAT_META.every(({ key }) => player.stats[key] === stats[key])) {
+        cancelRecordStatsEdit();
+        return true;
+      }
+      player.stats = { ...player.stats, ...stats };
+      recordStatsEditor = null;
+      const epoch = authEpoch;
+      const pending = saveState();
+      renderAll();
+      if (await pending && epoch === authEpoch) {
+        showToast('선수 능력치를 저장했습니다.', 'success');
+        return true;
+      }
+      return false;
+    }
+
     function renderPlayerRecords() {
       const select = document.getElementById('playerRecordSelect');
       const summary = document.getElementById('playerRecordSummary');
@@ -2084,11 +2077,13 @@
       select.value = activeRecordPlayerId || '';
       if (!activeRecordPlayerId) {
         summary.innerHTML = '<p class="text-sm text-slate-400">등록된 선수가 없습니다.</p>';
+        renderRecordStats(null);
         positionSummary.textContent = '';
         history.textContent = '';
         return;
       }
       const player = getPlayerById(activeRecordPlayerId);
+      renderRecordStats(player);
       const year = activeSeasonYear;
       const r = buildPlayerRecord(player.id, year);
       const items = [
@@ -2122,8 +2117,7 @@
     }
 
     function openPlayerRecords(playerId) {
-      if (!getPlayerById(playerId)) return;
-      activeRecordPlayerId = playerId;
+      if (!selectRecordPlayer(playerId)) return;
       switchMainTab('records');
       window.scrollTo({top:0,behavior:'auto'});
     }
@@ -2656,8 +2650,31 @@
         if (btn) openPlayerRecords(btn.dataset.recordPlayer);
       });
       document.getElementById('playerRecordSelect').addEventListener('change', e => {
-        activeRecordPlayerId = e.target.value;
+        if (!selectRecordPlayer(e.target.value)) {
+          e.target.value = activeRecordPlayerId || '';
+          return;
+        }
         renderPlayerRecords();
+      });
+      const statsSection = document.getElementById('playerStatsSection');
+      statsSection.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-record-stats-action]');
+        if (!btn) return;
+        if (btn.dataset.recordStatsAction === 'edit') beginRecordStatsEdit();
+        else if (btn.dataset.recordStatsAction === 'cancel') cancelRecordStatsEdit();
+      });
+      statsSection.addEventListener('input', e => {
+        const key = e.target.dataset.recordStat;
+        const form = e.target.closest('form[data-record-stats-form]');
+        if (!form || recordStatsEditor?.playerId !== form.dataset.recordStatsForm ||
+            !STAT_META.some(meta => meta.key === key)) return;
+        recordStatsEditor.draft[key] = e.target.value;
+      });
+      statsSection.addEventListener('submit', async e => {
+        const form = e.target.closest('form[data-record-stats-form]');
+        if (!form) return;
+        e.preventDefault();
+        await saveRecordStats(form.dataset.recordStatsForm);
       });
       document.getElementById('todayOpponentForm').addEventListener('submit', async e => {
         e.preventDefault();
@@ -2766,29 +2783,11 @@
         saveState(); renderAll();
       });
 
-      const rosterContainer = document.getElementById('rosterListContainer');
-      rosterContainer.addEventListener('input', e => {
-        const key = e.target.dataset.rosterStat;
-        const form = e.target.closest('form[data-roster-stats-form]');
-        if (!form || rosterStatEditor?.playerId !== form.dataset.rosterStatsForm ||
-            !STAT_META.some(meta => meta.key === key)) return;
-        rosterStatEditor.draft[key] = e.target.value;
-      });
-      rosterContainer.addEventListener('submit', async e => {
-        const form = e.target.closest('form[data-roster-stats-form]');
-        if (!form) return;
-        e.preventDefault();
-        await saveRosterStats(form.dataset.rosterStatsForm);
-      });
-      rosterContainer.addEventListener('click', async e => {
+      document.getElementById('rosterListContainer').addEventListener('click', async e => {
         const btn = e.target.closest('button[data-action]'); if (!btn) return;
         const { action, id } = btn.dataset;
         const p = getPlayerById(id); if (!p) return;
-        if (action === 'edit-stats') {
-          beginRosterStatEdit(id, btn.dataset.statKey);
-        } else if (action === 'cancel-stats') {
-          cancelRosterStatEdit(id);
-        } else if (action === 'toggle-present') {
+        if (action === 'toggle-present') {
           if (p.present) openArrivalOrderModal(id);
           else { checkInPlayer(p); saveState(); renderAll(); }
         } else if (action === 'set-gk') {
@@ -2803,14 +2802,7 @@
           }
           saveState(); renderAll();
         } else if (action === 'records') openPlayerRecords(id);
-        else if (action === 'edit') {
-          if (rosterStatEditor?.playerId === id && rosterEditDirty()) {
-            showToast('수정 중인 능력치를 먼저 저장하거나 취소하세요.', 'warn');
-            return;
-          }
-          if (rosterStatEditor?.playerId === id) cancelRosterStatEdit(id);
-          openPlayerModal(id);
-        }
+        else if (action === 'edit') openPlayerModal(id);
         else if (action === 'delete') {
           if (!confirm(`${p.name} 선수를 삭제할까요?\n해당 선수의 출전 이력도 삭제됩니다.`)) return;
           await runDelete(async remove => {

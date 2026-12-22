@@ -34,6 +34,8 @@
     #matchReportDialog::backdrop { background: rgba(0, 0, 0, .75); }
     #memberProfileDialog { width: min(94vw, 500px); max-height: 90vh; max-height: 90dvh; margin: auto; padding: 0; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 16px; overflow-y: auto; }
     #memberProfileDialog::backdrop { background: rgba(0, 0, 0, .75); }
+    #quarterDeleteDialog { width:min(94vw,500px); max-height:90vh; max-height:90dvh; margin:auto; padding:0; border:1px solid #334155; border-radius:16px; background:#0f172a; color:#f8fafc; overflow-y:auto; }
+    #quarterDeleteDialog::backdrop { background:rgba(0,0,0,.75); }
     body { background-color: #0b1117; color: #f1f5f9; }
     #installHelpDialog {
       background: #111b24; color: #f1f5f9; border: 1px solid #35465a;
@@ -550,6 +552,32 @@
         <button id="shareMatchReportBtn" type="button" disabled class="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold disabled:opacity-40">공유하기</button>
       </div>
     </div>
+  </dialog>
+
+  <!-- 확정 쿼터의 이력 삭제 (기존 확정 취소와 구분) -->
+  <dialog id="quarterDeleteDialog" aria-labelledby="quarterDeleteTitle">
+    <form id="quarterDeleteForm" class="p-4 space-y-4">
+      <div class="flex justify-between items-center gap-2">
+        <h2 id="quarterDeleteTitle" class="font-extrabold text-white">확정 쿼터 기록 삭제</h2>
+        <button type="button" id="closeQuarterDeleteBtn" aria-label="닫기" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200">×</button>
+      </div>
+      <p id="quarterDeleteInfo" class="rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm font-bold text-white"></p>
+      <p class="text-xs leading-relaxed text-slate-300">선택한 확정 쿼터의 모든 선수 출전 이력을 삭제합니다. 출석·귀가 기록, 경기 점수, 득점·도움은 유지됩니다. 삭제된 이력은 복구할 수 없습니다.</p>
+      <div id="quarterDeleteAdjustArea" class="rounded-xl border border-slate-700 bg-slate-950 p-3 space-y-2">
+        <label class="flex gap-2 items-start text-sm font-bold text-white">
+          <input type="checkbox" id="quarterDeleteAdjust" class="mt-1 accent-rose-500"/>
+          <span>현재 출전 횟수에서도 1회씩 차감</span>
+        </label>
+        <p id="quarterDeleteAdjustHint" class="text-[11px] text-slate-400 leading-relaxed"></p>
+      </div>
+      <p id="quarterDeleteUndoHint" class="text-xs text-amber-300 leading-relaxed" hidden></p>
+      <p class="text-xs text-slate-400 leading-relaxed">기록 삭제는 현재 쿼터 번호, 라인업, 순환 대기열을 되돌리지 않습니다.</p>
+      <p id="quarterDeleteStatus" aria-live="polite" class="text-xs text-rose-300"></p>
+      <div class="flex gap-2">
+        <button type="button" id="cancelQuarterDeleteBtn" class="flex-1 rounded-xl py-2.5 bg-slate-700 text-xs font-bold">취소</button>
+        <button type="submit" id="submitQuarterDeleteBtn" class="flex-1 rounded-xl py-2.5 bg-rose-600 hover:bg-rose-500 text-xs text-white font-bold disabled:opacity-40">기록 삭제</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- 감독/코치 전용 전체 능력치 이미지 (로컬 생성) -->
@@ -1110,7 +1138,7 @@
       document.getElementById('memberRoleFilter').value = 'all';
       document.getElementById('memberRosterFilter').value = 'all';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
-      [closeAbilityImage, closeMemberProfile, closeMatchReport, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      [closeQuarterDelete, closeAbilityImage, closeMemberProfile, closeMatchReport, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle', 'arrivalDepartureInfo'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
@@ -3195,6 +3223,105 @@
     }
 
     // 동일 날짜에 같은 쿼터 번호가 여러 번 확정된 경우 confirmationId 별로 보존한다.
+    function canDeleteQuarterRecords() {
+      return ['director','coach','staff'].includes(activeStaffRole);
+    }
+
+    let quarterDeleteSelection=null;
+    function openQuarterDelete(confirmationId) {
+      if (!canDeleteQuarterRecords() || !isSupabaseConnected || exclusiveBusy) return;
+      const date=activeQuarterRecordsDate;
+      const g=buildQuarterRecords(date).columns.find(g=>g.id===confirmationId);
+      if (!g) {showToast('삭제할 기록을 다시 확인하세요.','warn');return;}
+      const rows=[...g.byPlayer.values()];
+      quarterDeleteSelection={id:g.id,date,quarter:g.quarter,count:rows.length,label:g.label};
+      const match=state.matches.find(m=>m.id===g.matchId);
+      const el=id=>document.getElementById(id);
+      el('quarterDeleteInfo').textContent=`${date} · ${g.label} · ${g.formation} · ${rows.length}명`+(match?' · vs '+match.opponent:'');
+      const isToday=date===getTodayISO();
+      const adjustAllowed=isToday && rows.every(a=>(getPlayerById(a.playerId)?.quartersPlayed||0)>0);
+      el('quarterDeleteAdjustArea').hidden=!isToday;
+      el('quarterDeleteAdjust').checked=false;
+      el('quarterDeleteAdjust').disabled=!adjustAllowed;
+      el('quarterDeleteAdjustHint').textContent=adjustAllowed ?
+        '이 기록이 현재 경기 진행 상태의 출전 횟수에 포함된 경우만 선택하세요. 당일 초기화 이후의 이전 테스트 이력이라면 선택하지 마세요.' :
+        '출전 횟수가 0인 선수가 있어 이력만 삭제할 수 있습니다.';
+      const undo=state.lastQuarterUndo;
+      const isLast=undo?.confirmationId===g.id;
+      el('quarterDeleteUndoHint').hidden=!isLast;
+      el('quarterDeleteUndoHint').textContent=isLast ?
+        (isToday?'이 기록을 삭제하면 해당 최근 확정 취소 정보도 사라집니다. 라인업과 대기열까지 되돌리려면 삭제 대신 전술판의 최근 쿼터 확정 취소를 이용하세요.':'해당 최근 확정 취소 정보도 함께 제거됩니다.'):'';
+      el('quarterDeleteStatus').textContent='';
+      el('submitQuarterDeleteBtn').disabled=false;
+      if (!el('quarterDeleteDialog').open) el('quarterDeleteDialog').showModal();
+    }
+
+    function closeQuarterDelete() {
+      quarterDeleteSelection=null;
+      const el=id=>document.getElementById(id);
+      if (el('quarterDeleteDialog').open) el('quarterDeleteDialog').close();
+      el('quarterDeleteInfo').textContent='';
+      el('quarterDeleteStatus').textContent='';
+      el('quarterDeleteUndoHint').textContent='';
+      el('quarterDeleteAdjust').checked=false;
+      el('submitQuarterDeleteBtn').disabled=false;
+    }
+
+    async function submitQuarterDelete(e) {
+      e.preventDefault();
+      const selection=quarterDeleteSelection;
+      if(!selection || !canDeleteQuarterRecords() || !isSupabaseConnected || exclusiveBusy) return;
+      const el=id=>document.getElementById(id);
+      const adjust=el('quarterDeleteAdjust').checked && !el('quarterDeleteAdjust').disabled && selection.date===getTodayISO();
+      const epoch=authEpoch, shell=el('appShell'), btn=el('submitQuarterDeleteBtn');
+      let lockForReload=false,rpcStarted=false;
+      exclusiveBusy=true; shell.inert=true;btn.disabled=true;
+      el('quarterDeleteStatus').textContent='삭제 중...';
+      renderUndoQuarterUI();
+      try {
+        await writeQueue;
+        if(epoch!==authEpoch || !isSupabaseConnected)return;
+        if(syncFailed){el('quarterDeleteStatus').textContent='이전 저장 오류가 있습니다. 창을 닫고 재저장 후 이용하세요.';return;}
+        rpcStarted=true;
+        const {error}=await supabaseClient.rpc('clema_delete_confirmed_quarter',{
+          p_confirmation_id:selection.id,p_match_date:selection.date,p_quarter:selection.quarter,
+          p_expected_count:selection.count,p_adjust_current:adjust
+        });
+        if(error)throw error;
+        if(epoch!==authEpoch)return;
+        await pullAllFromSupabase(epoch);
+        if(epoch!==authEpoch)return;
+        if(state.appearances.some(a=>a.confirmationId===selection.id))throw new Error('삭제 후 기록이 남아 있습니다. DB 상태를 확인하세요.');
+        syncFailed=false;
+        closeQuarterDelete();
+        showToast(`${selection.label} 출전 이력이 삭제되었습니다.`+(adjust?' 현재 출전 횟수 차감 완료.':''),'success');
+      }catch(err){
+        if(epoch!==authEpoch)return;
+        console.error('[delete confirmed quarter]',err);
+        const msg=err.code==='PGRST202'||err.code==='42883'?'Supabase SQL Editor에서 quarter_delete_migration.sql을 실행하세요.':(err.message||'삭제 여부를 확인하세요.');
+        if(!rpcStarted){el('quarterDeleteStatus').textContent=msg;return;}
+        // 응답 단절 시에도 실제 DB에 반영되었을 수 있으므로 다시 조회한다.
+        try{
+          await pullAllFromSupabase(epoch);
+          if(epoch!==authEpoch)return;
+          closeQuarterDelete();
+          if(!state.appearances.some(a=>a.confirmationId===selection.id)){
+            showToast('DB 조회 완료 · 해당 확정 이력이 없습니다. 현재 출전 횟수를 확인하세요.','info');
+          }else showToast('쿼터 삭제 실패: '+msg,'error');
+        }catch(refreshError){
+          if(epoch!==authEpoch)return;
+          console.error('[delete quarter refresh]',refreshError);
+          lockForReload=true;syncFailed=true;closeQuarterDelete();
+          alert('DB 상태를 확인할 수 없어 편집을 중단했습니다. 새로고침 후 쿼터 기록과 출전 횟수를 확인하세요.');
+        }
+      }finally{
+        if(epoch===authEpoch){
+          exclusiveBusy=lockForReload;shell.inert=lockForReload||!isSupabaseConnected;
+          btn.disabled=false;updateDbStatusUI();
+        }
+      }
+    }
+
     function buildQuarterRecords(date, target = state) {
       const apps = target.appearances.filter(a => a.matchDate === date);
       const attendance = target.attendanceLogs.filter(a => a.matchDate === date);
@@ -3250,7 +3377,7 @@
       const r = buildQuarterRecords(activeQuarterRecordsDate);
       summary.innerHTML = [['출석 확인',r.attendanceCount,'명'],['확정 출전 선수',r.playedCount,'명'],['확정 쿼터',r.columns.length,'Q']].map(([label,n,unit])=>`<div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><p class="text-xs text-slate-400">${label}</p><p class="text-lg font-extrabold text-white">${n}<span class="text-xs ml-1 text-slate-400">${unit}</span></p></div>`).join('');
       const byMatch = new Map(state.matches.map(m=>[m.id,m]));
-      head.innerHTML = `<tr><th>선수</th><th>최초 출석 체크</th>${r.columns.map(g=>`<th class="text-center"><span class="font-extrabold text-white">${escapeHtml(g.label)}</span><span class="block text-[10px] font-normal text-slate-400">${escapeHtml(formatCheckInTime(g.confirmedAt))}</span><span class="block text-[10px] font-normal text-slate-400" title="${escapeHtml(byMatch.get(g.matchId)?.opponent||'')}">${escapeHtml(g.formation)} · ${g.byPlayer.size}/${g.ourPlayerLimit}명</span></th>`).join('')}<th class="text-right">합계</th></tr>`;
+      head.innerHTML = `<tr><th>선수</th><th>최초 출석 체크</th>${r.columns.map(g=>`<th class="text-center"><span class="font-extrabold text-white">${escapeHtml(g.label)}</span><span class="block text-[10px] font-normal text-slate-400">${escapeHtml(formatCheckInTime(g.confirmedAt))}</span><span class="block text-[10px] font-normal text-slate-400" title="${escapeHtml(byMatch.get(g.matchId)?.opponent||'')}">${escapeHtml(g.formation)} · ${g.byPlayer.size}/${g.ourPlayerLimit}명</span>${canDeleteQuarterRecords()?`<button type="button" data-delete-quarter="${escapeHtml(g.id)}" aria-label="${escapeHtml(g.label)} 기록 삭제" class="mt-1 px-2 py-1 rounded-md bg-rose-600/20 text-rose-300 text-[10px] font-bold">삭제</button>`:''}</th>`).join('')}<th class="text-right">합계</th></tr>`;
       body.innerHTML = r.rows.map(p=>{
         const t = formatCheckInTime(p.log?.checkedInAt);
         const arrival = t ? `<strong class="font-mono text-white">${escapeHtml(t)}</strong><span class="block text-[10px] text-slate-400">${p.log.checkInQuarter ? p.log.checkInQuarter+'Q 체크' : '쿼터 미기록'}${p.log.checkInOrder ? ' · '+p.log.checkInOrder+'번' : ''}</span>` : '<span class="text-slate-500">시점 미기록</span>';
@@ -3781,6 +3908,14 @@
         activeQuarterRecordsDate = e.target.value;
         renderQuarterRecords();
       });
+      document.getElementById('quarterRecordsHead').addEventListener('click',e=>{
+        const btn=e.target.closest('button[data-delete-quarter]');
+        if(btn)openQuarterDelete(btn.dataset.deleteQuarter);
+      });
+      document.getElementById('closeQuarterDeleteBtn').addEventListener('click',()=>{if(!exclusiveBusy)closeQuarterDelete();});
+      document.getElementById('cancelQuarterDeleteBtn').addEventListener('click',()=>{if(!exclusiveBusy)closeQuarterDelete();});
+      document.getElementById('quarterDeleteDialog').addEventListener('cancel',e=>{e.preventDefault();if(!exclusiveBusy)closeQuarterDelete();});
+      document.getElementById('quarterDeleteForm').addEventListener('submit',submitQuarterDelete);
       document.getElementById('quarterRecordsBody').addEventListener('click', e => {
         const btn = e.target.closest('button[data-record-player]');
         if (btn) openPlayerRecords(btn.dataset.recordPlayer);

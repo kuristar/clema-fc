@@ -114,11 +114,17 @@
     .quarter-records-scroll th { background: #1e293b; color: #cbd5e1; }
     #playerModal > div { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; }
     .ability-overview-scroll { overflow: auto; max-height: min(65vh, 580px); border: 1px solid #334155; border-radius: 12px; }
-    .ability-overview-table { width: 100%; min-width: 410px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
+    .ability-overview-table { width: 100%; min-width: 540px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
     .ability-overview-table th, .ability-overview-table td { text-align: center; border-bottom: 1px solid #334155; }
     .ability-overview-table thead th { position: sticky; top: 0; z-index: 2; background: #1e293b; color: #cbd5e1; }
     .ability-overview-table th:first-child, .ability-overview-table td:first-child { width: 100px; position: sticky; left: 0; z-index: 1; text-align: left; background: #0f172a; box-shadow: 2px 0 5px #02061755; }
     .ability-overview-table thead th:first-child { z-index: 3; background: #1e293b; }
+    .ability-overview-table td.ability-summary-col { color: #a7f3d0; font-weight: 900; }
+    .ability-overview-table thead th.ability-summary-col { color: #a7f3d0; background: #064e3b; }
+    #abilityImageDialog { width: min(94vw, 960px); max-height: 92vh; max-height: 92dvh; margin: auto; padding: 0; border: 1px solid #334155; border-radius:16px; color:#f8fafc; background:#0f172a; overflow: hidden; }
+    #abilityImageDialog[open] { display:flex; flex-direction:column; }
+    #abilityImageDialog::backdrop { background: rgba(0,0,0,.75); }
+    #abilityImageScroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
     .ability-overview-table tbody tr:last-child td { border-bottom: 0; }
     .ability-overview-table td { padding: 8px 2px; color: #f1f5f9; font-variant-numeric: tabular-nums; font-weight: 700; }
     .ability-overview-table td:first-child { padding: 4px 8px; }
@@ -385,9 +391,12 @@
         <button type="button" id="playerDetailModeBtn" aria-pressed="false" class="flex-1 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-400 hover:bg-slate-800">개인 기록</button>
       </div>
       <section id="playerAbilityOverview" class="bg-slate-900 border border-slate-800 rounded-3xl p-3 sm:p-4 space-y-3">
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 class="text-base font-extrabold text-white">전체 선수 능력치 <span id="abilityOverviewCount" class="ml-1 text-xs text-emerald-300 font-bold"></span></h2>
-          <span class="text-xs text-slate-400">현재 능력치 · 10점 만점</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-white">전체 선수 능력치 <span id="abilityOverviewCount" class="ml-1 text-xs text-emerald-300 font-bold"></span></h2>
+            <p class="mt-1 text-xs text-slate-400">총점 60점 · 평균 10점 (GK 제외)</p>
+          </div>
+          <button type="button" id="openAbilityImageBtn" hidden disabled class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold disabled:opacity-40">이미지 다운로드</button>
         </div>
         <div class="ability-overview-scroll" tabindex="0" aria-label="전체 선수 능력치 비교표">
           <table class="ability-overview-table">
@@ -541,6 +550,23 @@
         <button id="shareMatchReportBtn" type="button" disabled class="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold disabled:opacity-40">공유하기</button>
       </div>
     </div>
+  </dialog>
+
+  <!-- 감독/코치 전용 전체 능력치 이미지 (로컬 생성) -->
+  <dialog id="abilityImageDialog" aria-labelledby="abilityImageTitle">
+    <header class="p-4 border-b border-slate-700">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="abilityImageTitle" class="font-bold text-white">전체 선수 능력치 이미지</h2>
+        <button id="closeAbilityImageBtn" type="button" aria-label="닫기" class="rounded-lg bg-slate-800 px-3 py-1.5">×</button>
+      </div>
+      <p id="abilityImageStatus" class="mt-2 text-xs text-slate-400" aria-live="polite"></p>
+    </header>
+    <div id="abilityImageScroll" class="flex-1 p-3">
+      <img id="abilityImagePreview" hidden alt="전체 선수 능력치 및 총점, 평균 이미지" class="w-full rounded-lg border border-slate-700"/>
+    </div>
+    <footer class="p-3 border-t border-slate-700 shrink-0">
+      <button id="saveAbilityImageBtn" type="button" disabled class="w-full rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold disabled:opacity-40">PNG 저장</button>
+    </footer>
   </dialog>
 
   <!-- 출전 기록과 등록 경기 연결 -->
@@ -1083,7 +1109,7 @@
       document.getElementById('memberRoleFilter').value = 'all';
       document.getElementById('memberRosterFilter').value = 'all';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
-      [closeMemberProfile, closeMatchReport, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      [closeAbilityImage, closeMemberProfile, closeMatchReport, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle', 'arrivalDepartureInfo'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
@@ -1143,7 +1169,7 @@
       const badge = document.getElementById('staffRoleBadge');
       badge.textContent = STAFF_ROLE_LABELS[activeStaffRole] || '';
       badge.hidden = !activeStaffRole;
-      if (!showStats) { playerRecordsMode = 'detail'; recordStatsEditor = null; }
+      if (!showStats) { playerRecordsMode = 'detail'; recordStatsEditor = null; closeAbilityImage(); }
     }
 
     // 읽기 전용. 원격 데이터가 비어 있어도 로컬 데이터를 자동 등록하지 않는다.
@@ -2677,12 +2703,34 @@
       return false;
     }
 
+    const FIELD_STAT_KEYS = STAT_META.map(meta => meta.key).filter(key => key !== 'gk');
+    const FIELD_TOTAL_MAX = STAT_MAX * FIELD_STAT_KEYS.length;
+    function abilityTotals(player) {
+      const total = FIELD_STAT_KEYS.reduce((sum,key) => sum + player.stats[key], 0);
+      return { total, average: total / FIELD_STAT_KEYS.length };
+    }
+
+    function abilityOverviewColumns() {
+      return [{ key: 'name', label: '선수', fullLabel: '선수' },
+        ...STAT_META.map(meta => ({ key: meta.key, label: meta.overviewLabel || meta.label.split('(')[0], fullLabel: meta.label })),
+        { key: 'total', label: '총점', fullLabel: '총점 (GK 제외 60점 만점)' },
+        { key: 'average', label: '평균', fullLabel: '평균 (GK 제외 10점 만점)' }];
+    }
+
+    function abilityValue(player,key) {
+      if (key === 'total' || key === 'average') return abilityTotals(player)[key];
+      return player.stats[key];
+    }
+    function formatAbilityValue(value,key) {
+      return key === 'average' ? value.toFixed(1) : String(value);
+    }
+
     function sortedAbilityPlayers() {
       const { key, direction } = abilityOverviewSort;
       const compareName = (a, b) => a.name.localeCompare(b.name, 'ko') || a.id.localeCompare(b.id);
       return [...state.players].sort((a, b) => {
         if (key === 'name') return direction * compareName(a, b);
-        return direction * (a.stats[key] - b.stats[key]) || compareName(a, b);
+        return direction * (abilityValue(a,key) - abilityValue(b,key)) || compareName(a, b);
       });
     }
 
@@ -2690,17 +2738,19 @@
       const head = document.getElementById('abilityOverviewHead');
       const body = document.getElementById('abilityOverviewBody');
       const count = document.getElementById('abilityOverviewCount');
+      const download = document.getElementById('openAbilityImageBtn');
       if (!head || !body || !count) return;
+      download.hidden = !canViewStats();
+      download.disabled = !canViewStats() || !state.players.length;
       if (!canViewStats()) { head.textContent = ''; body.textContent = ''; count.textContent = ''; return; }
       const players = sortedAbilityPlayers();
       count.textContent = `${players.length}명`;
-      const columns = [{ key: 'name', label: '선수', fullLabel: '선수' }, ...STAT_META.map(meta => ({
-        key: meta.key, label: meta.overviewLabel || meta.label.split('(')[0], fullLabel: meta.label
-      }))];
+      const columns = abilityOverviewColumns();
       head.innerHTML = `<tr>${columns.map(({ key, label, fullLabel }) => {
         const active = abilityOverviewSort.key === key;
         const direction = abilityOverviewSort.direction;
-        return `<th scope="col" aria-sort="${active ? (direction === 1 ? 'ascending' : 'descending') : 'none'}">
+        const summary = key === 'total' || key === 'average';
+        return `<th scope="col" ${summary ? 'class="ability-summary-col"' : ''} aria-sort="${active ? (direction === 1 ? 'ascending' : 'descending') : 'none'}">
           <button type="button" class="ability-sort-button" data-ability-sort="${key}" aria-pressed="${active}" title="${escapeHtml(fullLabel)} 정렬" aria-label="${escapeHtml(fullLabel)} 정렬">${escapeHtml(label)}${active ? (direction === 1 ? ' ▴' : ' ▾') : ''}</button>
         </th>`;
       }).join('')}</tr>`;
@@ -2709,20 +2759,147 @@
           <td><button type="button" data-ability-player="${escapeHtml(player.id)}" class="ability-name-button" title="${escapeHtml(player.name)} 개인 기록 보기">
             <span>${escapeHtml(player.name)}</span><span class="ability-name-position">${escapeHtml(player.pos)}${player.isMercenary ? ' · 용병' : ''}</span>
           </button></td>
-          ${STAT_META.map(({ key }) => {
-            const value = player.stats[key];
-            const shade = (0.04 + value / STAT_MAX * 0.25).toFixed(3);
-            return `<td data-ability-key="${key}" style="background-color:rgba(16,185,129,${shade})">${escapeHtml(value)}</td>`;
+          ${columns.slice(1).map(({ key }) => {
+            const value = abilityValue(player,key);
+            const summary = key === 'total' || key === 'average';
+            const shade = (0.04 + value / (key === 'total' ? FIELD_TOTAL_MAX : STAT_MAX) * 0.25).toFixed(3);
+            return `<td data-ability-key="${key}" ${summary ? 'class="ability-summary-col"' : ''} style="background-color:rgba(16,185,129,${shade})">${escapeHtml(formatAbilityValue(value,key))}</td>`;
           }).join('')}
         </tr>`
       ).join('') || `<tr><td colspan="${columns.length}" style="text-align:center;padding:18px;color:#94a3b8">등록된 선수가 없습니다.</td></tr>`;
     }
 
     function sortAbilityOverview(key) {
-      if (key !== 'name' && !STAT_META.some(meta => meta.key === key)) return;
+      if (!abilityOverviewColumns().some(col => col.key === key) || !canViewStats()) return;
       if (abilityOverviewSort.key === key) abilityOverviewSort.direction *= -1;
       else abilityOverviewSort = { key, direction: key === 'name' ? 1 : -1 };
       renderAbilityOverview();
+    }
+
+    // 화면과 같은 정렬 및 숫자 포맷으로 전체 선수 표를 로컬 Canvas에 그린다.
+    // 출석/개인 연락처 등 능력치 표에 없는 정보는 내보내지 않는다.
+    function drawAbilityOverviewImage(players, date) {
+      const W=1440, P=40, headerY=194, headerH=62, bodyY=headerY+headerH, footerH=100;
+      const columns=abilityOverviewColumns();
+      const widths=columns.map(({key})=>key==='name'?280:key==='total'||key==='average'?155:110);
+      const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+      if (!ctx) throw new Error('이미지 생성 기능을 사용할 수 없습니다.');
+      const font=(size,weight=700)=>{ctx.font=`${weight} ${size}px "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif`;};
+      const wrap=(value,maxWidth,size,weight)=>{
+        font(size,weight);const lines=[];let line='';
+        for (const char of String(value)) {
+          if (char==='\n') {lines.push(line);line='';continue;}
+          if (line && ctx.measureText(line+char).width>maxWidth) {lines.push(line);line=char;}
+          else line+=char;
+        }
+        lines.push(line);return lines;
+      };
+      const rows=players.map(p=>{
+        const name=wrap(p.name,widths[0]-40,30,800);
+        const pos=wrap(p.pos+(p.isMercenary?' · 용병':''),widths[0]-40,22,500);
+        return {player:p,name,pos,h:Math.max(82,20+name.length*36+pos.length*28)};
+      });
+      const H=bodyY+rows.reduce((sum,row)=>sum+row.h,0)+footerH;
+      canvas.width=W;canvas.height=H;
+      function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
+      function txt(value,x,y,size,color,weight=700,align='left'){
+        font(size,weight);ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(String(value),x,y);
+      }
+      rect(0,0,W,H,'#0b1117');
+      rect(P,30,6,113,'#34d399');
+      txt('끌레마 FC',P+22,55,32,'#34d399',800);
+      txt('전체 선수 능력치',P+22,107,43,'#f8fafc',900);
+      txt(date.replaceAll('-','.')+'  ·  '+players.length+'명',P,164,25,'#94a3b8',500);
+      txt('감독·코치 열람용',W-P,106,26,'#fbbf24',700,'right');
+      let x=P;
+      columns.forEach(({key,label},i)=>{
+        const summary=key==='total'||key==='average';
+        const w=widths[i];rect(x,headerY,w,headerH,summary?'#065f46':'#1e293b');
+        const title=key==='gk'?'GK':label;
+        txt(title,key==='name'?x+20:x+w/2,headerY+headerH/2,26,summary?'#a7f3d0':'#e2e8f0',800,key==='name'?'left':'center');
+        if(i>0)rect(x,headerY,1,headerH,'#334155');
+        x+=w;
+      });
+      let y=bodyY;
+      rows.forEach(({player,name,pos,h},idx)=>{
+        const bg=idx%2===0?'#101a27':'#142030';
+        rect(P,y,W-2*P,h,bg);
+        const linesH=name.length*36+pos.length*28, top=y+(h-linesH)/2;
+        name.forEach((line,i)=>txt(line,P+20,top+18+i*36,30,'#f8fafc',800));
+        pos.forEach((line,i)=>txt(line,P+20,top+name.length*36+14+i*28,22,'#94a3b8',500));
+        let x=P+widths[0];
+        columns.slice(1).forEach(({key},i)=>{
+          const w=widths[i+1],value=abilityValue(player,key),summary=key==='total'||key==='average';
+          if(summary)rect(x,y,w,h,'#064e3b');
+          else rect(x,y,w,h,`rgba(16,185,129,${0.04+value/STAT_MAX*0.25})`);
+          txt(formatAbilityValue(value,key),x+w/2,y+h/2,32,summary?'#a7f3d0':'#f8fafc',800,'center');
+          rect(x,y,1,h,'#334155');x+=w;
+        });
+        rect(P,y+h-1,W-2*P,1,'#334155');y+=h;
+      });
+      txt('총점: GK 제외 6개 항목 합계 (60점 만점)    평균: 총점 ÷ 6 (10점 만점)',P,y+36,24,'#cbd5e1',500);
+      txt('BAL: 볼 컨트롤  ·  GK: 골키퍼  ·  평균은 소수점 첫째 자리까지 표시',P,y+69,22,'#94a3b8',500);
+      return canvas;
+    }
+
+    let abilityImageUrl=null, abilityImageName='', abilityImageGeneration=0;
+    function releaseAbilityImage() {
+      if (abilityImageUrl) URL.revokeObjectURL(abilityImageUrl);
+      abilityImageUrl=null;abilityImageName='';
+      const preview=document.getElementById('abilityImagePreview');
+      preview.removeAttribute('src');preview.hidden=true;
+      document.getElementById('saveAbilityImageBtn').disabled=true;
+    }
+    function closeAbilityImage() {
+      abilityImageGeneration++;
+      releaseAbilityImage();
+      document.getElementById('abilityImageStatus').textContent='';
+      const dialog=document.getElementById('abilityImageDialog');
+      if(dialog.open)dialog.close();
+    }
+    async function openAbilityImage() {
+      if (!canViewStats() || !isSupabaseConnected || !state.players.length || exclusiveBusy) return;
+      const token=++abilityImageGeneration,epoch=authEpoch;
+      const current=()=>token===abilityImageGeneration && epoch===authEpoch && canViewStats() && isSupabaseConnected;
+      const dialog=document.getElementById('abilityImageDialog');
+      const status=document.getElementById('abilityImageStatus');
+      releaseAbilityImage();
+      if(!dialog.open)dialog.showModal();
+      status.textContent='이미지 생성 중...';
+      try {
+        await writeQueue;
+        if(!current())return;
+        if(syncFailed){status.textContent='저장되지 않은 변경사항이 있습니다. 재저장 후 다시 시도하세요.';return;}
+        const players=sortedAbilityPlayers().map(p=>({name:p.name,pos:p.pos,isMercenary:p.isMercenary,stats:{...p.stats}}));
+        if(!players.length){status.textContent='등록된 선수가 없습니다.';return;}
+        const date=getTodayISO();
+        if(document.fonts?.load){
+          const characters=['끌레마 FC 전체 선수 능력치 감독 코치 열람용 총점 평균 스피드 패스 수비 슈팅 볼 컨트롤 골키퍼 체력 용병 제외 항목 합계 만점 소수점 첫째 자리 표시',...players.map(p=>p.name)].join(' ');
+          await Promise.race([Promise.all([document.fonts.load('700 30px "Noto Sans KR"',characters),document.fonts.load('500 24px "Noto Sans KR"',characters)]).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))]);
+        }
+        if(!current())return;
+        const canvas=drawAbilityOverviewImage(players,date);
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        if(!current())return;
+        if(!blob)throw new Error('PNG 생성 실패');
+        abilityImageUrl=URL.createObjectURL(blob);
+        abilityImageName=`끌레마FC_전체선수능력치_${date}.png`;
+        const preview=document.getElementById('abilityImagePreview');
+        preview.src=abilityImageUrl;preview.hidden=false;
+        document.getElementById('saveAbilityImageBtn').disabled=false;
+        status.textContent=`${players.length}명의 전체 능력치입니다. PNG 파일로 저장하세요.`;
+      } catch(err) {
+        if(!current())return;
+        releaseAbilityImage();
+        console.error('[ability image]',err);
+        status.textContent='이미지를 생성하지 못했습니다. 다시 시도해 주세요.';
+      }
+    }
+    function saveAbilityImage() {
+      if (!canViewStats() || !isSupabaseConnected || !abilityImageUrl) return;
+      const a=document.createElement('a');
+      a.href=abilityImageUrl;a.download=abilityImageName;
+      document.body.appendChild(a);a.click();a.remove();
     }
 
     function updatePlayerRecordsMode() {
@@ -3508,6 +3685,10 @@
         switchMainTab('records');
       });
       document.getElementById('abilityOverviewModeBtn').addEventListener('click', () => setPlayerRecordsMode('overview'));
+      document.getElementById('openAbilityImageBtn').addEventListener('click',openAbilityImage);
+      document.getElementById('closeAbilityImageBtn').addEventListener('click',closeAbilityImage);
+      document.getElementById('abilityImageDialog').addEventListener('cancel',e=>{e.preventDefault();closeAbilityImage();});
+      document.getElementById('saveAbilityImageBtn').addEventListener('click',saveAbilityImage);
       document.getElementById('playerDetailModeBtn').addEventListener('click', () => setPlayerRecordsMode('detail'));
       document.getElementById('abilityOverviewHead').addEventListener('click', e => {
         const btn = e.target.closest('button[data-ability-sort]');

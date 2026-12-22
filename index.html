@@ -32,6 +32,8 @@
     #appShell:not([hidden]) { display: contents; }
     #matchReportDialog { width: min(94vw, 520px); max-height: 90vh; max-height: 90dvh; margin: auto; padding: 0; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 16px; overflow-y: auto; }
     #matchReportDialog::backdrop { background: rgba(0, 0, 0, .75); }
+    #memberProfileDialog { width: min(94vw, 500px); max-height: 90vh; max-height: 90dvh; margin: auto; padding: 0; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 16px; overflow-y: auto; }
+    #memberProfileDialog::backdrop { background: rgba(0, 0, 0, .75); }
     body { background-color: #0b1117; color: #f1f5f9; }
     #installHelpDialog {
       background: #111b24; color: #f1f5f9; border: 1px solid #35465a;
@@ -247,6 +249,7 @@
       <button id="navAttendanceBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">출석 현황</button>
       <button id="navMatchesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">경기/전적 &amp; 공격포인트</button>
       <button id="navPlayerRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">선수별 기록</button>
+      <button id="navMembersBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">회원 현황</button>
       <button id="navQuarterRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">쿼터별 출전</button>
     </nav>
   </header>
@@ -424,6 +427,39 @@
       </section>
       </div>
     </div>
+    <!-- 회원 현황 (현재 회원 정보, 시즌과는 독립) -->
+    <div id="membersView" class="hidden space-y-4">
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-white">회원 현황</h2>
+            <p id="memberSummary" class="text-xs text-slate-400 mt-1" aria-live="polite"></p>
+          </div>
+          <button id="addMemberBtn" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 회원 등록</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="memberSearchInput" type="search" autocomplete="off" placeholder="이름 · 등번호 · 연락처 검색" aria-label="회원 검색" class="flex-1 min-w-[160px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"/>
+          <select id="memberRoleFilter" aria-label="회원구분 필터" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="all">전체 구분</option><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option>일반</option><option>정성회원</option>
+          </select>
+          <select id="memberRosterFilter" aria-label="회원 및 용병 필터" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="all">전체 선수</option><option value="member">회원만</option><option value="mercenary">용병만</option>
+          </select>
+        </div>
+        <div id="memberResults">
+          <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full min-w-[780px] text-xs text-left border-collapse whitespace-nowrap">
+              <thead class="bg-slate-950 text-slate-400">
+                <tr><th scope="col" class="py-3 px-3">이름</th><th scope="col" class="py-3 px-2 text-center">등번호</th><th scope="col" class="py-3 px-2">유니폼</th><th scope="col" class="py-3 px-2">출생연도</th><th scope="col" class="py-3 px-2">회원구분</th><th scope="col" class="py-3 px-2">포지션</th><th scope="col" class="py-3 px-2">연락처</th><th scope="col" class="py-3 px-3 text-right">관리</th></tr>
+              </thead>
+              <tbody id="memberTableBody"></tbody>
+            </table>
+          </div>
+          <div id="memberMobileList" class="space-y-2 md:hidden"></div>
+        </div>
+      </section>
+    </div>
+
     <!-- 5. 날짜별 쿼터 출전 현황 (확정 기록만) -->
     <div id="quarterRecordsView" class="hidden space-y-4">
       <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
@@ -444,6 +480,49 @@
       </section>
     </div>
   </main>
+
+  <!-- 회원 기본정보 관리: 능력치 및 출석과 분리 -->
+  <dialog id="memberProfileDialog" aria-labelledby="memberProfileTitle">
+    <form id="memberProfileForm" class="p-4 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="memberProfileTitle" class="font-extrabold text-white">회원 정보 수정</h2>
+        <button id="closeMemberProfileBtn" type="button" aria-label="닫기" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200">×</button>
+      </div>
+      <input id="memberProfileId" type="hidden"/>
+      <label class="block space-y-1.5 text-xs font-bold text-slate-300">이름
+        <input id="memberNameInput" type="text" required maxlength="100" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">등번호
+          <input id="memberJerseyInput" type="text" inputmode="numeric" maxlength="3" pattern="[0-9]{1,3}" placeholder="예: 07" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+        </label>
+        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">유니폼 사이즈
+          <input id="memberSizeInput" type="text" list="memberSizeOptions" maxlength="20" placeholder="예: 105 / XL" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+          <datalist id="memberSizeOptions"><option value="XS"></option><option value="S"></option><option value="M"></option><option value="L"></option><option value="XL"></option><option value="2XL"></option><option value="3XL"></option><option value="4XL"></option><option value="85"></option><option value="90"></option><option value="95"></option><option value="100"></option><option value="105"></option><option value="110"></option><option value="115"></option><option value="120"></option></datalist>
+        </label>
+        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">출생연도
+          <input id="memberBirthYearInput" type="number" inputmode="numeric" min="1900" max="2100" step="1" placeholder="예: 1980" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+        </label>
+        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">회원구분
+          <select id="memberRoleInput" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option selected>일반</option><option>정성회원</option></select>
+        </label>
+        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">포지션
+          <select id="memberPositionInput" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"></select>
+        </label>
+        <label class="flex items-end pb-2.5 gap-2 text-xs font-bold text-amber-300">
+          <input id="memberMercenaryInput" type="checkbox" class="rounded"/> 용병
+        </label>
+      </div>
+      <label class="block space-y-1.5 text-xs font-bold text-slate-300">연락처
+        <input id="memberPhoneInput" type="tel" autocomplete="off" maxlength="40" placeholder="예: 010-1234-5678" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+      </label>
+      <p id="memberProfileStatus" class="text-xs text-slate-400" aria-live="polite"></p>
+      <div class="flex gap-2">
+        <button id="cancelMemberProfileBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-700 text-white text-xs font-bold">취소</button>
+        <button id="saveMemberProfileBtn" type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold disabled:opacity-50">저장</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- 경기일 결과 이미지 -->
   <dialog id="matchReportDialog" aria-labelledby="matchReportTitle" class="bg-slate-900 text-white border border-slate-700 rounded-2xl w-[min(94vw,520px)] max-h-[90dvh] overflow-y-auto p-0">
@@ -668,6 +747,7 @@
 	  key: 'sb_publishable_LcMoGSfdErhB2qrLaxccow_u9YQGuvL'
 	};
     const STAFF_ROLE_LABELS = Object.freeze({director:'감독', coach:'코치', staff:'운영진'});
+    const MEMBER_TYPES = Object.freeze(['회장','총무','감독','코치','일반','정성회원']);
     const SUPABASE_CONFIG_KEY = 'clema_fc_supabase_cfg_v1';
     const AUTH_STORAGE_KEY = 'clema-fc-auth-v2';
 
@@ -999,8 +1079,11 @@
       setTimerPreset('match', 25);
       document.getElementById('formationSelect').value = state.formation;
       document.getElementById('rosterSearchInput').value = '';
+      document.getElementById('memberSearchInput').value = '';
+      document.getElementById('memberRoleFilter').value = 'all';
+      document.getElementById('memberRosterFilter').value = 'all';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
-      [closeMatchReport, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      [closeMemberProfile, closeMatchReport, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle', 'arrivalDepartureInfo'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
@@ -1053,6 +1136,7 @@
     function applyRoleUI() {
       const showStats = canViewStats();
       document.getElementById('addPlayerBtn').hidden = !canManagePlayers();
+      document.getElementById('addMemberBtn').hidden = !canManagePlayers();
       ['teamOvrWrap','playerRecordsModeBar','playerModalStatsHeader','statSlidersContainer'].forEach(id => {
         document.getElementById(id).hidden = !showStats;
       });
@@ -1079,9 +1163,12 @@
         return { data: rows };
       };
       const [pRes, msRes, attRes, mRes, evRes, appRes] = await Promise.all([
-        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,is_mercenary').catch(err => {
+        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,is_mercenary,jersey_number,uniform_size,birth_year,member_type,phone').catch(err => {
           if (['42703','PGRST204'].includes(err.code) && /stats_scale/i.test(err.message || '')) {
             throw new Error('Supabase SQL Editor에서 player_stats_10_migration.sql을 먼저 실행하세요.');
+          }
+          if (['42703','PGRST204'].includes(err.code) && /jersey_number|uniform_size|birth_year|member_type|phone/i.test(err.message || '')) {
+            throw new Error('Supabase SQL Editor에서 member_profile_migration.sql을 먼저 실행하세요.');
           }
           throw err;
         }),
@@ -1130,7 +1217,9 @@
         return {
           id: r.id, name: r.name, pos: r.pos, stats: r.stats,
           present: !!r.present, arrivalOrder: r.arrival_order,
-          quartersPlayed: r.quarters_played || 0, isMercenary: !!r.is_mercenary
+          quartersPlayed: r.quarters_played || 0, isMercenary: !!r.is_mercenary,
+          jerseyNumber: r.jersey_number ?? '', uniformSize: r.uniform_size ?? '',
+          birthYear: r.birth_year ?? null, memberType: MEMBER_TYPES.includes(r.member_type) ? r.member_type : '일반', phone: r.phone ?? ''
         };
       });
       if (msRes.data) {
@@ -2938,12 +3027,176 @@
       if (!r.columns.length && r.rows.length) body.innerHTML += '<tr><td colspan="3" class="text-center text-slate-400">확정된 쿼터 기록이 없습니다.</td></tr>';
     }
 
+    function getMemberType(player) {
+      return MEMBER_TYPES.includes(player?.memberType) ? player.memberType : '일반';
+    }
+
+    function renderMemberList() {
+      const search = document.getElementById('memberSearchInput').value.trim().toLocaleLowerCase('ko');
+      const type = document.getElementById('memberRoleFilter').value || 'all';
+      const rosterType = document.getElementById('memberRosterFilter').value || 'all';
+      const rows = state.players.filter(p => {
+        if (type !== 'all' && getMemberType(p) !== type) return false;
+        if (rosterType === 'member' && p.isMercenary) return false;
+        if (rosterType === 'mercenary' && !p.isMercenary) return false;
+        const phoneDigits = String(p.phone ?? '').replace(/\D/g, '');
+        const digits = search.replace(/\D/g, '');
+        return !search || [p.name,p.jerseyNumber,p.phone,p.uniformSize,p.birthYear,getMemberType(p)]
+          .some(v => String(v ?? '').toLocaleLowerCase('ko').includes(search)) ||
+          (/^[\d\s()+-]+$/.test(search) && !!digits && phoneDigits.includes(digits));
+      }).sort((a,b) => a.name.localeCompare(b.name,'ko'));
+      const regularCount = state.players.filter(p => !p.isMercenary).length;
+      document.getElementById('memberSummary').textContent =
+        `전체 ${state.players.length}명 · 회원 ${regularCount}명 · 용병 ${state.players.length-regularCount}명 · 조회 ${rows.length}명`;
+      const val = v => v == null || v === '' ? '<span class="text-slate-500">—</span>' : escapeHtml(v);
+      const name = p => `<span class="font-bold text-white">${escapeHtml(p.name)}</span>${p.isMercenary ? '<span class="ml-1 text-[10px] text-amber-300">용병</span>' : ''}`;
+      const actions = p => `<div class="flex justify-end gap-1.5">
+        <button type="button" class="px-3 py-1.5 rounded-lg border border-emerald-600/50 text-emerald-300 text-xs font-bold" data-member-action="edit" data-id="${escapeHtml(p.id)}">수정</button>
+        ${canManagePlayers() ? `<button type="button" class="px-3 py-1.5 rounded-lg border border-rose-600/40 text-rose-300 text-xs font-bold" data-member-action="delete" data-id="${escapeHtml(p.id)}">삭제</button>` : ''}
+      </div>`;
+      document.getElementById('memberTableBody').innerHTML = rows.length ? rows.map(p => `
+        <tr class="border-t border-slate-800 text-slate-300">
+          <td class="py-3 px-3">${name(p)}</td><td class="py-3 px-2 text-center tabular-nums">${val(p.jerseyNumber)}</td>
+          <td class="py-3 px-2">${val(p.uniformSize)}</td><td class="py-3 px-2 tabular-nums">${val(p.birthYear)}</td>
+          <td class="py-3 px-2">${escapeHtml(getMemberType(p))}</td><td class="py-3 px-2">${val(p.pos)}</td>
+          <td class="py-3 px-2 tabular-nums">${val(p.phone)}</td><td class="py-3 px-3">${actions(p)}</td>
+        </tr>`).join('') : '<tr><td colspan="8" class="p-6 text-center text-slate-400">조회된 회원이 없습니다.</td></tr>';
+      document.getElementById('memberMobileList').innerHTML = rows.length ? rows.map(p => `
+        <article class="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0"><div class="break-words text-sm">${name(p)}</div><div class="mt-1 text-xs text-slate-400">${escapeHtml(getMemberType(p))} · ${val(p.pos)}</div></div>
+            ${actions(p)}
+          </div>
+          <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs text-slate-200">
+            <div><dt class="text-slate-400">등번호</dt><dd class="mt-1">${val(p.jerseyNumber)}</dd></div>
+            <div><dt class="text-slate-400">유니폼 사이즈</dt><dd class="mt-1 break-words">${val(p.uniformSize)}</dd></div>
+            <div><dt class="text-slate-400">출생연도</dt><dd class="mt-1">${val(p.birthYear)}</dd></div>
+            <div><dt class="text-slate-400">연락처</dt><dd class="mt-1 break-all">${val(p.phone)}</dd></div>
+          </dl>
+        </article>`).join('') : '<p class="p-6 text-center text-xs text-slate-400">조회된 회원이 없습니다.</p>';
+    }
+
+    let memberCreating = false;
+    function openMemberProfile(pid = null) {
+      if (!isSupabaseConnected || exclusiveBusy) return;
+      const p = pid ? getPlayerById(pid) : null;
+      if (pid ? !p : !canManagePlayers()) return;
+      const el = id => document.getElementById(id);
+      memberCreating = !p;
+      el('memberProfileId').value = p?.id || ('p_' + Date.now() + '_' + crypto.randomUUID());
+      el('memberProfileTitle').textContent = p ? '회원 정보 수정' : '회원 등록';
+      el('memberNameInput').value = p?.name || '';
+      el('memberJerseyInput').value = p?.jerseyNumber ?? '';
+      el('memberSizeInput').value = p?.uniformSize ?? '';
+      el('memberBirthYearInput').max = getTodayISO().slice(0,4);
+      el('memberBirthYearInput').value = p?.birthYear ?? '';
+      el('memberRoleInput').value = getMemberType(p);
+      const positions = [...new Set([...Object.keys(POS_ROLE_MAP), ...(p?.pos ? [p.pos] : [])])];
+      el('memberPositionInput').innerHTML = positions.map(pos => `<option value="${escapeHtml(pos)}">${escapeHtml(pos)}</option>`).join('');
+      el('memberPositionInput').value = p?.pos || 'CM';
+      el('memberMercenaryInput').checked = !!p?.isMercenary;
+      el('memberPhoneInput').value = p?.phone ?? '';
+      el('memberProfileStatus').textContent = p ? '' : '출석 미체크 상태로 등록됩니다.';
+      el('saveMemberProfileBtn').disabled = false;
+      el('memberProfileDialog').showModal();
+    }
+
+    function closeMemberProfile() {
+      const el = id => document.getElementById(id);
+      if (el('memberProfileDialog').open) el('memberProfileDialog').close();
+      el('memberProfileForm').reset();
+      ['memberProfileId','memberNameInput','memberJerseyInput','memberSizeInput','memberBirthYearInput','memberPhoneInput'].forEach(id=>{el(id).value='';});
+      el('memberPositionInput').innerHTML = '';
+      el('memberMercenaryInput').checked = false;
+      el('memberProfileStatus').textContent = '';
+      el('saveMemberProfileBtn').disabled = false;
+      memberCreating = false;
+    }
+
+    async function saveMemberProfile(e) {
+      e.preventDefault();
+      if (!isSupabaseConnected || exclusiveBusy || !['director','coach','staff'].includes(activeStaffRole)) return;
+      const el = id => document.getElementById(id);
+      const status = el('memberProfileStatus'), btn = el('saveMemberProfileBtn'), shell = el('appShell');
+      const create = memberCreating, id = el('memberProfileId').value;
+      if (create ? !canManagePlayers() : !getPlayerById(id)) return;
+      const name = el('memberNameInput').value.trim(), pos = el('memberPositionInput').value;
+      const jersey = el('memberJerseyInput').value.trim(), size = el('memberSizeInput').value.trim();
+      const birthText = el('memberBirthYearInput').value.trim(), birth = birthText ? Number(birthText) : null;
+      const type = el('memberRoleInput').value, phone = el('memberPhoneInput').value.trim();
+      if (!name || name.length > 100 || !pos || !MEMBER_TYPES.includes(type) || 
+          (jersey && !/^[0-9]{1,3}$/.test(jersey)) || size.length > 20 || phone.length > 40 ||
+          (birth !== null && (!Number.isInteger(birth) || birth < 1900 || birth > Number(getTodayISO().slice(0,4))))) {
+        status.textContent = '이름, 등번호(숫자 1~3자리), 출생연도 등 입력값을 확인하세요.';
+        return;
+      }
+      const mercenary = el('memberMercenaryInput').checked;
+      const epoch = authEpoch;
+      let lockForReload = false;
+      exclusiveBusy = true; shell.inert = true; btn.disabled = true;
+      status.textContent = '저장 중...';
+      try {
+        await writeQueue;
+        if (epoch !== authEpoch || !isSupabaseConnected) return;
+        if (syncFailed) {
+          status.textContent = '이전 저장 오류가 있습니다. 창을 닫고 상단 재저장 후 다시 시도하세요.';
+          return;
+        }
+        const {error} = await supabaseClient.rpc('clema_save_member_profile', {
+          p_player_id:id, p_name:name, p_pos:pos, p_is_mercenary:mercenary,
+          p_jersey_number:jersey||null, p_uniform_size:size||null, p_birth_year:birth,
+          p_member_type:type, p_phone:phone||null, p_create:create
+        });
+        if (error) throw error;
+        if (epoch !== authEpoch) return;
+        // RPC 성공 후에는 전체 스냅샷 저장을 호출하지 않는다.
+        closeMemberProfile();
+        try {
+          await pullAllFromSupabase(epoch);
+          if (epoch === authEpoch) showToast('회원정보가 저장되었습니다.', 'success');
+        } catch {
+          if (epoch !== authEpoch) return;
+          lockForReload = true;
+          alert('회원정보는 저장되었으나 최신 데이터 조회에 실패했습니다. 앱을 새로고침한 뒤 이용하세요.');
+        }
+      } catch (err) {
+        if (epoch !== authEpoch) return;
+        status.textContent = ['PGRST202','42883'].includes(err.code) ?
+          'Supabase에서 member_profile_migration.sql을 실행하세요.' :
+          '회원정보 저장 실패. 입력값과 권한 또는 연결 상태를 확인하세요. 저장 여부가 불확실하면 새로고침 후 확인하세요.';
+      } finally {
+        if (epoch === authEpoch) {
+          exclusiveBusy = lockForReload;
+          shell.inert = lockForReload;
+          btn.disabled = false;
+        }
+      }
+    }
+
+    async function deleteMemberPlayer(id) {
+      if (!canManagePlayers() || !isSupabaseConnected || exclusiveBusy) return;
+      const p = getPlayerById(id);
+      if (!p || !confirm(`${p.name} 회원을 삭제할까요?\n선수 명단과 해당 선수의 출전 이력도 삭제됩니다. 계속하시겠습니까?`)) return;
+      await runDelete(async remove => {
+        const epoch = authEpoch;
+        await remove('clema_players', 'id', id);
+        if (epoch !== authEpoch) return;
+        await pullAllFromSupabase(epoch);
+        state.selectedIds = state.selectedIds.filter(x => x !== id);
+        Object.keys(state.lineup).forEach(k => { if (state.lineup[k] === id) delete state.lineup[k]; });
+        if (state.previousGkId === id) state.previousGkId = null;
+        renderAll();
+        if (!await saveState()) throw new Error('선수 삭제 후 배치 저장 실패');
+      });
+    }
+
     function renderAll() {
       applyRoleUI();
       renderSeasonSelect();
       renderTodayOpponents();
       renderPitch();
       renderRoster();
+      renderMemberList();
       renderAttendanceMatrix();
       renderMatchesAndLeaderboard();
       renderPlayerRecords();
@@ -3183,17 +3436,19 @@
     }
 
     function switchMainTab(tab) {
-      document.getElementById('seasonFilterArea').hidden = tab === 'tactics';
+      document.getElementById('seasonFilterArea').hidden = tab === 'tactics' || tab === 'members';
       document.getElementById('tacticsControlsArea').hidden = tab !== 'tactics';
       document.getElementById('tacticsView').classList.toggle('hidden', tab !== 'tactics');
       document.getElementById('attendanceView').classList.toggle('hidden', tab !== 'attendance');
       document.getElementById('matchesView').classList.toggle('hidden', tab !== 'matches');
       document.getElementById('playerRecordsView').classList.toggle('hidden', tab !== 'records');
       document.getElementById('quarterRecordsView').classList.toggle('hidden', tab !== 'quarters');
-      const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn', records: 'navPlayerRecordsBtn', quarters:'navQuarterRecordsBtn' };
+      document.getElementById('membersView').classList.toggle('hidden',tab!=='members');
+      const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn', records: 'navPlayerRecordsBtn', quarters:'navQuarterRecordsBtn', members:'navMembersBtn' };
       if (tab === 'tactics' || tab === 'matches') renderTodayOpponents();
       if (tab === 'quarters') renderQuarterRecords();
       if (tab === 'records') renderPlayerRecords();
+      if (tab === 'members') renderMemberList();
       Object.entries(map).forEach(([k, id]) => {
         document.getElementById(id).className = k === tab
           ? 'px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-400 border-b-2 border-emerald-400 whitespace-nowrap'
@@ -3262,6 +3517,21 @@
         const btn = e.target.closest('button[data-ability-player]');
         if (btn) openPlayerRecords(btn.dataset.abilityPlayer);
       });
+      document.getElementById('navMembersBtn').addEventListener('click',()=>switchMainTab('members'));
+      document.getElementById('memberSearchInput').addEventListener('input',renderMemberList);
+      document.getElementById('memberRoleFilter').addEventListener('change',renderMemberList);
+      document.getElementById('memberRosterFilter').addEventListener('change',renderMemberList);
+      document.getElementById('addMemberBtn').addEventListener('click',()=>openMemberProfile());
+      document.getElementById('memberResults').addEventListener('click',async e=>{
+        const b=e.target.closest('button[data-member-action]');
+        if(!b)return;
+        if(b.dataset.memberAction==='edit')openMemberProfile(b.dataset.id);
+        else if(b.dataset.memberAction==='delete')await deleteMemberPlayer(b.dataset.id);
+      });
+      document.getElementById('closeMemberProfileBtn').addEventListener('click',()=>{if(!exclusiveBusy)closeMemberProfile();});
+      document.getElementById('cancelMemberProfileBtn').addEventListener('click',()=>{if(!exclusiveBusy)closeMemberProfile();});
+      document.getElementById('memberProfileDialog').addEventListener('cancel',e=>{e.preventDefault();if(!exclusiveBusy)closeMemberProfile();});
+      document.getElementById('memberProfileForm').addEventListener('submit',saveMemberProfile);
       document.getElementById('navQuarterRecordsBtn').addEventListener('click', () => switchMainTab('quarters'));
       document.getElementById('seasonSelect').addEventListener('change', e => changeSeason(e.target.value));
       document.getElementById('quarterRecordsDate').addEventListener('change', e => {
@@ -3429,21 +3699,7 @@
           saveState(); renderAll();
         } else if (action === 'records') openPlayerRecords(id);
         else if (action === 'edit') openPlayerModal(id);
-        else if (action === 'delete') {
-          if (!canManagePlayers()) return;
-          if (!confirm(`${p.name} 선수를 삭제할까요?\n해당 선수의 출전 이력도 삭제됩니다.`)) return;
-          await runDelete(async remove => {
-            const epoch = authEpoch;
-            await remove('clema_players', 'id', id);
-            if (epoch !== authEpoch) return;
-            await pullAllFromSupabase(epoch);
-            state.selectedIds = state.selectedIds.filter(x => x !== id);
-            Object.keys(state.lineup).forEach(k => { if (state.lineup[k] === id) delete state.lineup[k]; });
-            if (state.previousGkId === id) state.previousGkId = null;
-            renderAll();
-            if (!await saveState()) throw new Error('선수 삭제 후 배치 저장 실패');
-          });
-        }
+        else if (action === 'delete') await deleteMemberPlayer(id);
       });
 
       document.getElementById('addPlayerBtn').addEventListener('click', () => openPlayerModal(null));

@@ -230,7 +230,7 @@
           <span id="quarterDisplay" class="px-2.5 py-1.5 text-emerald-400">1Q</span>
           <button id="quarterNextBtn" class="px-2.5 py-1.5 hover:bg-slate-800">+</button>
         </div>
-        <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1 text-xs">
+        <div id="matchTimerArea" hidden class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1 text-xs">
           <span id="timerLabel" class="font-bold text-emerald-400">경기</span>
           <span id="timerDisplay" class="font-mono font-extrabold text-white text-sm">25:00</span>
           <button id="timerToggleBtn" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">시작</button>
@@ -253,7 +253,7 @@
 
   <!-- 메인 컨테이너 -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4">
-    <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+    <div id="seasonFilterArea" hidden class="flex items-center justify-between flex-wrap gap-2 mb-3">
       <div class="flex items-center gap-2">
         <label for="seasonSelect" class="text-xs font-extrabold text-slate-300">시즌 조회</label>
         <select id="seasonSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-emerald-300"></select>
@@ -3183,6 +3183,7 @@
     }
 
     function switchMainTab(tab) {
+      document.getElementById('seasonFilterArea').hidden = tab === 'tactics';
       document.getElementById('tacticsView').classList.toggle('hidden', tab !== 'tactics');
       document.getElementById('attendanceView').classList.toggle('hidden', tab !== 'attendance');
       document.getElementById('matchesView').classList.toggle('hidden', tab !== 'matches');

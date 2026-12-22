@@ -722,6 +722,7 @@
           <input id="matchOppScoreInput" type="number" min="0" value="0" class="w-1/2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" placeholder="상대 득점" />
         </div>
         <input id="matchNotesInput" type="text" placeholder="메모 (선택)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <p class="text-[11px] text-slate-400">경기 등록 후 확정된 출전 쿼터를 연결하면 실제 사용한 포메이션이 결과에 표시됩니다.</p>
         <div class="flex gap-2 pt-1">
           <button type="button" id="cancelMatchModalBtn" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">취소</button>
           <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">저장</button>
@@ -2218,7 +2219,49 @@
       }).join('');
     }
 
-    // 공유용 데이터는 실제 등록 경기와 득점/도움, 출석 기록만 사용한다.
+    // 확정 쿼터(선수별 행이 아닌 confirmationId 단위)를 경기 ID와 연결한다.
+    // 같은 날짜라는 이유만으로 승패나 포메이션을 특정 경기로 추정하지 않는다.
+    function buildFormationUsage(target = state) {
+      const byMatch = new Map(), unlinkedByDate = new Map(), invalidByDate = new Map();
+      const matches = new Map(target.matches.map(m=>[m.id,m]));
+      const groups = new Map(), valid = [];
+      for (const a of target.appearances || []) {
+        if (!groups.has(a.confirmationId)) groups.set(a.confirmationId,[]);
+        groups.get(a.confirmationId).push(a);
+      }
+      for (const [id,rows] of groups) {
+        const a=rows[0], matchId=a.matchId||null;
+        const coherent=!!id && Number.isInteger(a.quarter) && a.quarter>0 && Object.hasOwn(FORMATIONS,a.formation) &&
+          rows.every(r=>r.matchDate===a.matchDate && r.quarter===a.quarter && r.formation===a.formation && (r.matchId||null)===matchId);
+        if (!coherent || (matchId && matches.get(matchId)?.matchDate!==a.matchDate)) {
+          const dates=new Set(rows.flatMap(r=>[r.matchDate,matches.get(r.matchId)?.matchDate]).filter(Boolean));
+          for (const date of dates) invalidByDate.set(date,(invalidByDate.get(date)||0)+1);
+          continue;
+        }
+        valid.push({id,matchId,date:a.matchDate,quarter:a.quarter,formation:a.formation,confirmedAt:a.confirmedAt||''});
+      }
+      valid.sort((a,b)=>a.date.localeCompare(b.date) || a.quarter-b.quarter || a.confirmedAt.localeCompare(b.confirmedAt) || a.id.localeCompare(b.id));
+      const totals=new Map(), seen=new Map();
+      for (const g of valid) {
+        const key=g.date+'|'+g.quarter;
+        totals.set(key,(totals.get(key)||0)+1);
+      }
+      for (const g of valid) {
+        const key=g.date+'|'+g.quarter, order=(seen.get(key)||0)+1;
+        seen.set(key,order);
+        g.label=g.quarter+'Q'+(totals.get(key)>1?'('+order+')':'');
+        const map=g.matchId?byMatch:unlinkedByDate, lookup=g.matchId||g.date;
+        if (!map.has(lookup)) map.set(lookup,[]);
+        map.get(lookup).push(g);
+      }
+      return {byMatch,unlinkedByDate,invalidByDate};
+    }
+
+    function formatFormationGroups(groups) {
+      return (groups||[]).map(g=>g.label+' '+g.formation).join(' · ');
+    }
+
+    // 공유용 데이터는 실제 등록 경기, 확정 출전 연결, 득점/도움, 출석 기록만 사용한다.
     function buildMatchReport(date, target = state) {
       const matches = target.matches.filter(m=>m.matchDate===date).slice().sort((a,b)=>a.id.localeCompare(b.id));
       if (!matches.length) return null;
@@ -2226,14 +2269,16 @@
       const logs = target.attendanceLogs.filter(l=>l.matchDate===date);
       const names = new Map(target.players.map(p=>[p.id,p.name]));
       const points = new Map();
+      const usage=buildFormationUsage(target);
       const summary = { date, matches: [], wins:0, draws:0, losses:0, goalsFor:0, goalsAgainst:0,
+        unlinkedFormations:formatFormationGroups(usage.unlinkedByDate.get(date)), invalidFormationGroups:usage.invalidByDate.get(date)||0,
         attendance:logs.length ? new Set(logs.filter(l=>l.status).map(l=>l.playerId)).size : null, points:[] };
       for (const m of matches) {
         const a = Number(m.ourScore)||0, b=Number(m.oppScore)||0;
         const result = a>b?'승':a===b?'무':'패';
         if (result==='승') summary.wins++; else if (result==='무') summary.draws++; else summary.losses++;
         summary.goalsFor+=a; summary.goalsAgainst+=b;
-        summary.matches.push({ opponent:String(m.opponent||'상대팀'), ourScore:a, oppScore:b, result });
+        summary.matches.push({ opponent:String(m.opponent||'상대팀'), ourScore:a, oppScore:b, result, formations:formatFormationGroups(usage.byMatch.get(m.id)) });
       }
       for (const ev of target.matchEvents) {
         if (!ids.has(ev.matchId) || !['goal','assist'].includes(ev.eventType) || !names.has(ev.playerId)) continue;
@@ -2282,13 +2327,19 @@
       }
       const matchRows=report.matches.map(m=>{
         const lines=wrap(m.opponent,520,32,700);
-        return {...m,lines,h:Math.max(90,lines.length*42+32)};
+        const formationLines=wrap(m.formations?'포메이션  '+m.formations:'포메이션  출전 연결 없음',content-48,26,600);
+        const topH=Math.max(90,lines.length*42+32);
+        return {...m,lines,formationLines,topH,h:topH+formationLines.length*36+26};
       });
+      const formationNotes=[];
+      if (report.unlinkedFormations) formationNotes.push({title:'경기 미연결 쿼터 (승패 미배정)',lines:wrap(report.unlinkedFormations,content-48,26,600)});
+      if (report.invalidFormationGroups) formationNotes.push({title:'출전 연결 확인 필요',lines:wrap(report.invalidFormationGroups+'개 쿼터의 기록 또는 경기일이 일치하지 않습니다.',content-48,26,600)});
+      const notesH=formationNotes.reduce((n,r)=>n+64+r.lines.length*36+12,0);
       const pointRows=report.points.map(p=>{
         const lines=wrap(p.name,550,31,700);
         return {...p,lines,h:Math.max(64,lines.length*40+22)};
       });
-      const H=436+80+matchRows.reduce((n,m)=>n+m.h+12,0)+76+
+      const H=436+80+matchRows.reduce((n,m)=>n+m.h+12,0)+notesH+76+
         (pointRows.length?pointRows.reduce((n,p)=>n+p.h+8,0):72)+80;
       canvas.width=W; canvas.height=H;
       function rect(x,y,w,h,color,r=0) {
@@ -2329,7 +2380,7 @@
       txt('경기별 결과',P,y+29,36,'#f8fafc',800);
       txt(report.matches.length+'경기',W-P,y+29,27,'#94a3b8',600,'right'); y+=66;
       for(let i=0;i<matchRows.length;i++){
-        const m=matchRows[i],mid=y+m.h/2;
+        const m=matchRows[i],mid=y+m.topH/2;
         rect(P,y,content,m.h,'#1d2939',16);
         txt((i+1)+'경기',P+20,mid,24,'#94a3b8',600);
         linesText(m.lines,P+132,mid-(m.lines.length-1)*21,32,42,'#f8fafc',700);
@@ -2339,7 +2390,16 @@
         const badgeColor=m.result==='승'?'#166534':m.result==='패'?'#9f1239':'#475569';
         rect(W-P-92,mid-24,69,48,badgeColor,12);
         txt(m.result,W-P-57.5,mid,28,'#ffffff',800,'center');
+        rect(P+24,y+m.topH,content-48,1,'#334155');
+        linesText(m.formationLines,P+24,y+m.topH+28,26,36,m.formations?'#a7f3d0':'#94a3b8',600);
         y+=m.h+12;
+      }
+      for (const note of formationNotes) {
+        const h=64+note.lines.length*36;
+        rect(P,y,content,h,'#302919',12);
+        txt(note.title,P+24,y+29,27,'#fcd34d',700);
+        linesText(note.lines,P+24,y+66,26,36,'#f1e5ca',600);
+        y+=h+12;
       }
       y+=10;txt('공격포인트',P,y+26,36,'#f8fafc',800);
       txt('등록된 득점 · 도움 기준',W-P,y+26,23,'#94a3b8',500,'right');y+=66;
@@ -2368,7 +2428,7 @@
       if(!report){status.textContent='해당 날짜에 등록된 경기 결과가 없습니다.';return;}
       status.textContent='이미지 생성 중...';
       try {
-        const fontText = ['끌레마 경기 결과 출석 득점 실점 승 무 패 공격포인트 선수 골 도움',
+        const fontText = ['끌레마 경기 결과 출석 득점 실점 승 무 패 공격포인트 선수 골 도움 포메이션 출전 연결 없음 미연결 쿼터 승패 미배정 확인 필요 개 기록 일치하지 않습니다',
           ...report.matches.map(m=>m.opponent),...report.points.map(p=>p.name)].join(' ');
         const fontReady = document.fonts?.load ?
           Promise.race([document.fonts.load('700 32px "Noto Sans KR"',fontText).catch(()=>{}), new Promise(resolve=>setTimeout(resolve,1800))]) : Promise.resolve();
@@ -2439,11 +2499,13 @@
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">득점 / 실점</div><div class="text-base font-extrabold text-white">${escapeHtml(gf)} / ${escapeHtml(ga)}</div></div>
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3"><div class="text-[11px] text-slate-400">득실차</div><div class="text-base font-extrabold ${gf - ga >= 0 ? 'text-sky-400' : 'text-rose-400'}">${gf - ga >= 0 ? '+' : ''}${gf - ga}</div></div>`;
 
+      const formationUsage=buildFormationUsage();
       document.getElementById('matchesListContainer').innerHTML = matches.map(m => `
         <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-2xl px-3 py-2.5 text-xs">
           <div>
             <div class="font-bold text-white">vs ${escapeHtml(m.opponent)} <span class="text-emerald-400 font-mono ml-1">${escapeHtml(m.ourScore)}:${escapeHtml(m.oppScore)}</span></div>
             <div class="text-[10px] text-slate-400">${escapeHtml(m.matchDate)}${escapeHtml(m.notes ? ' · ' + m.notes : '')}</div>
+            <div class="mt-1 text-[11px] ${formationUsage.byMatch.has(m.id)?'text-emerald-300':'text-slate-400'}">포메이션: ${escapeHtml(formatFormationGroups(formationUsage.byMatch.get(m.id))||'출전 연결 없음')}</div>
           </div>
           <div class="flex gap-1">
             <button data-match-action="link-appearances" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded bg-sky-600/20 text-sky-300 font-bold whitespace-nowrap">출전 연결</button>
@@ -3984,8 +4046,9 @@
       document.getElementById('openAddMatchBtn').addEventListener('click', () => openMatchModal(null));
       document.getElementById('closeMatchModalBtn').addEventListener('click', closeMatchModal);
       document.getElementById('cancelMatchModalBtn').addEventListener('click', closeMatchModal);
-      document.getElementById('matchForm').addEventListener('submit', e => {
+      document.getElementById('matchForm').addEventListener('submit', async e => {
         e.preventDefault();
+        if (!isSupabaseConnected || exclusiveBusy) return;
         const editId = document.getElementById('editMatchId').value;
         const data = {
           matchDate: document.getElementById('matchDateInput').value,
@@ -3995,9 +4058,22 @@
           notes: document.getElementById('matchNotesInput').value.trim(),
         };
         if (!data.opponent) { showToast('상대팀 이름을 입력하세요.', 'warn'); return; }
-        if (editId) { const m = state.matches.find(x => x.id === editId); if (m) Object.assign(m, data); }
-        else state.matches.push({ id: 'm_' + Date.now(), ...data });
-        saveState(); renderAll(); closeMatchModal();
+        const epoch = authEpoch;
+        const match = editId ? state.matches.find(x => x.id === editId) : { id: 'm_' + Date.now(), ...data };
+        if (!match) return;
+        if (editId) Object.assign(match,data);
+        else state.matches.push(match);
+        exclusiveBusy=true;
+        const shell=document.getElementById('appShell');
+        shell.inert=true;
+        try {
+          const saved=await saveState();
+          if (epoch!==authEpoch || !isSupabaseConnected) return;
+          renderAll();closeMatchModal();
+          if (saved && !editId && getUnlinkedQuarterGroups(match).length) openAppearanceLink(match.id);
+        } finally {
+          if (epoch===authEpoch) { exclusiveBusy=false; shell.inert=!isSupabaseConnected; }
+        }
       });
       document.getElementById('matchesListContainer').addEventListener('click', async e => {
         const btn = e.target.closest('button[data-match-action]'); if (!btn) return;

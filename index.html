@@ -214,8 +214,8 @@
         </div>
       </div>
 
-      <!-- 포메이션/쿼터/타이머 -->
-      <div class="flex flex-wrap items-center gap-2">
+      <!-- 포메이션/쿼터/타이머 (전술판에서만 표시) -->
+      <div id="tacticsControlsArea" class="flex flex-wrap items-center gap-2">
         <div class="formation-selector">
           <select id="formationSelect" aria-label="포메이션 선택" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white">
             <option value="4-2-3-1">4-2-3-1</option>
@@ -3184,6 +3184,7 @@
 
     function switchMainTab(tab) {
       document.getElementById('seasonFilterArea').hidden = tab === 'tactics';
+      document.getElementById('tacticsControlsArea').hidden = tab !== 'tactics';
       document.getElementById('tacticsView').classList.toggle('hidden', tab !== 'tactics');
       document.getElementById('attendanceView').classList.toggle('hidden', tab !== 'attendance');
       document.getElementById('matchesView').classList.toggle('hidden', tab !== 'matches');

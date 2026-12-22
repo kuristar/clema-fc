@@ -440,7 +440,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <input id="memberSearchInput" type="search" autocomplete="off" placeholder="이름 · 등번호 · 연락처 검색" aria-label="회원 검색" class="flex-1 min-w-[160px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"/>
           <select id="memberRoleFilter" aria-label="회원구분 필터" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
-            <option value="all">전체 구분</option><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option>일반</option><option>정성회원</option>
+            <option value="all">전체 구분</option><option>고문</option><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option>일반</option><option>정성회원</option>
           </select>
           <select id="memberRosterFilter" aria-label="회원 및 용병 필터" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
             <option value="all">전체 선수</option><option value="member">회원만</option><option value="mercenary">용병만</option>
@@ -504,7 +504,7 @@
           <input id="memberBirthYearInput" type="number" inputmode="numeric" min="1900" max="2100" step="1" placeholder="예: 1980" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
         </label>
         <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">회원구분
-          <select id="memberRoleInput" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option selected>일반</option><option>정성회원</option></select>
+          <select id="memberRoleInput" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"><option>고문</option><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option selected>일반</option><option>정성회원</option></select>
         </label>
         <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">포지션
           <select id="memberPositionInput" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"></select>
@@ -747,7 +747,7 @@
 	  key: 'sb_publishable_LcMoGSfdErhB2qrLaxccow_u9YQGuvL'
 	};
     const STAFF_ROLE_LABELS = Object.freeze({director:'감독', coach:'코치', staff:'운영진'});
-    const MEMBER_TYPES = Object.freeze(['회장','총무','감독','코치','일반','정성회원']);
+    const MEMBER_TYPES = Object.freeze(['고문','회장','총무','감독','코치','일반','정성회원']);
     const SUPABASE_CONFIG_KEY = 'clema_fc_supabase_cfg_v1';
     const AUTH_STORAGE_KEY = 'clema-fc-auth-v2';
 

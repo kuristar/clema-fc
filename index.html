@@ -136,6 +136,16 @@
     .ability-name-button { display: flex; flex-direction: column; width: 100%; min-height: 34px; align-items: flex-start; justify-content: center; text-align: left; color: #f1f5f9; font-size: 12px; font-weight: 800; overflow-wrap: anywhere; cursor: pointer; }
     .ability-name-button:hover, .ability-name-button:focus-visible { color: #6ee7b7; }
     .ability-name-position { color: #94a3b8; font-size: 10px; font-weight: 500; }
+    .win-rate-scroll { overflow:auto; border:1px solid #334155; border-radius:12px; }
+    .win-rate-table { width:100%; min-width:480px; border-collapse:separate; border-spacing:0; font-size:12px; text-align:center; font-variant-numeric:tabular-nums; }
+    .win-rate-table th, .win-rate-table td { padding:10px 8px; border-bottom:1px solid #334155; white-space:nowrap; }
+    .win-rate-table thead th { background:#1e293b; color:#cbd5e1; font-size:11px; font-weight:700; }
+    .win-rate-table tbody th { background:#0f172a; }
+    .win-rate-table th:first-child { position:sticky; left:0; z-index:1; box-shadow:2px 0 4px #02061755; min-width:100px; max-width:160px; white-space:normal; overflow-wrap:anywhere; }
+    .win-rate-table td:last-child { min-width:77px; }
+    .win-rate-table tbody tr:last-child > * { border-bottom:0; }
+    .win-rate-table td:last-child > div { margin-top:4px; }
+
     @media (min-width: 640px) { .ability-overview-table th:first-child, .ability-overview-table td:first-child { width: 155px; } .ability-overview-table, .ability-name-button { font-size: 13px; } .ability-sort-button { font-size: 12px; } }
     @media (min-width: 740px) {
       .formation-guide-grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 20px; }
@@ -256,6 +266,7 @@
       <button id="navTacticsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-400 border-b-2 border-emerald-400 whitespace-nowrap">전술판 &amp; 라인업</button>
       <button id="navAttendanceBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">출석 현황</button>
       <button id="navMatchesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">경기/전적 &amp; 공격포인트</button>
+      <button id="navWinRatesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">승률 분석</button>
       <button id="navPlayerRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">선수별 기록</button>
       <button id="navMembersBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">회원 현황</button>
       <button id="navQuarterRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">쿼터별 출전</button>
@@ -385,6 +396,43 @@
           <div id="leaderboardContainer" class="space-y-2"></div>
         </section>
       </div>
+    </div>
+    <!-- 승률 분석: 확정 출전과 경기 결과가 연결된 실제 경기 기준 -->
+    <div id="winRatesView" class="hidden space-y-4">
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+        <h2 class="text-base font-extrabold text-white">승률 분석</h2>
+        <div id="winRateSummary" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        <p id="winRateCoverageNote" class="text-xs text-amber-300 leading-relaxed"></p>
+        <p class="text-[11px] text-slate-400 leading-relaxed">승률 = 승리한 경기 수 ÷ 집계 경기 수 × 100. 무승부 포함, 미연결·불일치 기록은 제외됩니다. 포메이션과 출전자는 연결된 쿼터에 한해 확인되므로 실제 출전 쿼터를 모두 연결해야 합니다.</p>
+      </section>
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+        <h2 class="text-sm font-extrabold text-white">포메이션별 전적 및 승률</h2>
+        <div class="win-rate-scroll">
+          <table class="win-rate-table min-w-[530px]">
+            <thead><tr><th class="text-left" scope="col">포메이션</th><th scope="col">경기</th><th scope="col">승</th><th scope="col">무</th><th scope="col">패</th><th scope="col">득점 : 실점</th><th scope="col">승률</th></tr></thead>
+            <tbody id="formationWinRateBody"></tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-400">경기 중 포메이션이 2개 이상 확인되면 복수 포메이션에 한 번만 집계합니다.</p>
+      </section>
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-extrabold text-white">선수별 출전 승률 <span id="playerWinRateCount" class="text-xs text-emerald-300 ml-1"></span></h2>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <input id="winRateSearchInput" type="search" autocomplete="off" aria-label="선수 검색" placeholder="선수 이름 검색" class="flex-1 min-w-[150px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"/>
+          <select id="winRateSortSelect" aria-label="선수 승률 정렬" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="played">출전 경기순</option><option value="rate">승률순</option><option value="wins">승리순</option><option value="name">이름순</option>
+          </select>
+        </div>
+        <div class="win-rate-scroll">
+          <table class="win-rate-table">
+            <thead><tr><th class="text-left" scope="col">선수</th><th scope="col">경기</th><th scope="col">승</th><th scope="col">무</th><th scope="col">패</th><th scope="col">승률</th></tr></thead>
+            <tbody id="playerWinRateBody"></tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">같은 경기에 여러 쿼터 출전해도 1경기입니다. — 는 집계 경기가 없음이며 0%와 구분합니다. 승률은 개인 능력이 아닌 출전한 팀의 결과입니다. 선수 이름을 눌러 개인 기록을 확인할 수 있습니다.</p>
+      </section>
     </div>
     <!-- 4. 선수별 기록 탭 -->
     <div id="playerRecordsView" class="hidden space-y-4">
@@ -1137,6 +1185,8 @@
       document.getElementById('memberSearchInput').value = '';
       document.getElementById('memberRoleFilter').value = 'all';
       document.getElementById('memberRosterFilter').value = 'all';
+      document.getElementById('winRateSearchInput').value = '';
+      document.getElementById('winRateSortSelect').value = 'played';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
       [closeQuarterDelete, closeAbilityImage, closeMemberProfile, closeMatchReport, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle', 'arrivalDepartureInfo'].forEach(id => {
@@ -2250,7 +2300,7 @@
     // 확정 쿼터(선수별 행이 아닌 confirmationId 단위)를 경기 ID와 연결한다.
     // 같은 날짜라는 이유만으로 승패나 포메이션을 특정 경기로 추정하지 않는다.
     function buildFormationUsage(target = state) {
-      const byMatch = new Map(), unlinkedByDate = new Map(), invalidByDate = new Map();
+      const byMatch = new Map(), unlinkedByDate = new Map(), invalidByDate = new Map(), invalidMatchIds = new Set();
       const matches = new Map(target.matches.map(m=>[m.id,m]));
       const groups = new Map(), valid = [];
       for (const a of target.appearances || []) {
@@ -2262,11 +2312,12 @@
         const coherent=!!id && Number.isInteger(a.quarter) && a.quarter>0 && Object.hasOwn(FORMATIONS,a.formation) &&
           rows.every(r=>r.matchDate===a.matchDate && r.quarter===a.quarter && r.formation===a.formation && (r.matchId||null)===matchId);
         if (!coherent || (matchId && matches.get(matchId)?.matchDate!==a.matchDate)) {
+          rows.forEach(r=>{if(r.matchId)invalidMatchIds.add(r.matchId);});
           const dates=new Set(rows.flatMap(r=>[r.matchDate,matches.get(r.matchId)?.matchDate]).filter(Boolean));
           for (const date of dates) invalidByDate.set(date,(invalidByDate.get(date)||0)+1);
           continue;
         }
-        valid.push({id,matchId,date:a.matchDate,quarter:a.quarter,formation:a.formation,confirmedAt:a.confirmedAt||''});
+        valid.push({id,matchId,date:a.matchDate,quarter:a.quarter,formation:a.formation,confirmedAt:a.confirmedAt||'',playerIds:[...new Set(rows.map(r=>r.playerId))]});
       }
       valid.sort((a,b)=>a.date.localeCompare(b.date) || a.quarter-b.quarter || a.confirmedAt.localeCompare(b.confirmedAt) || a.id.localeCompare(b.id));
       const totals=new Map(), seen=new Map();
@@ -2282,8 +2333,90 @@
         if (!map.has(lookup)) map.set(lookup,[]);
         map.get(lookup).push(g);
       }
-      return {byMatch,unlinkedByDate,invalidByDate};
+      return {byMatch,unlinkedByDate,invalidByDate,invalidMatchIds};
     }
+
+    // 승률 분석은 유효하게 연결된 경기 ID별로 1회만 집계한다.
+    // 연결된 확정 쿼터가 여럿이어도 승/무/패를 중복 가산하지 않는다.
+    function buildWinRateStats(year = activeSeasonYear, target = state) {
+      const matches=target.matches.filter(m=>isInSeason(m.matchDate,year));
+      const usage=buildFormationUsage(target);
+      const emptyRecord=()=>({played:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0});
+      const formationRows=[...Object.keys(FORMATIONS),'mixed'].map(key=>({key,label:key==='mixed'?'복수 포메이션':key,...emptyRecord()}));
+      const byFormation=new Map(formationRows.map(r=>[r.key,r]));
+      const playerRows=target.players.map(p=>({id:p.id,name:p.name,pos:p.pos,isMercenary:!!p.isMercenary,...emptyRecord()}));
+      const byPlayer=new Map(playerRows.map(r=>[r.id,r]));
+      let included=0,unlinked=0,invalid=0;
+      const add=(r,m)=>{
+        r.played++;
+        if(m.ourScore>m.oppScore)r.wins++;
+        else if(m.ourScore===m.oppScore)r.draws++;
+        else r.losses++;
+        r.goalsFor+=m.ourScore;r.goalsAgainst+=m.oppScore;
+      };
+      for(const m of matches){
+        if(usage.invalidMatchIds.has(m.id) || !Number.isInteger(m.ourScore) || !Number.isInteger(m.oppScore) || m.ourScore<0 || m.oppScore<0){
+          invalid++;continue;
+        }
+        const groups=usage.byMatch.get(m.id);
+        if(!groups?.length){unlinked++;continue;}
+        included++;
+        const forms=new Set(groups.map(g=>g.formation));
+        add(byFormation.get(forms.size===1?[...forms][0]:'mixed'),m);
+        const ids=new Set(groups.flatMap(g=>g.playerIds));
+        ids.forEach(id=>{const row=byPlayer.get(id);if(row)add(row,m);});
+      }
+      const unlinkedQuarters=[...usage.unlinkedByDate.entries()].reduce((n,[date,groups])=>n+(isInSeason(date,year)?groups.length:0),0);
+      return {formationRows,playerRows,byPlayer,total:matches.length,included,unlinked,invalid,unlinkedQuarters};
+    }
+
+    function winRateValue(record) { return record.played ? record.wins/record.played*100 : null; }
+    function formatWinRate(record) {
+      const rate=winRateValue(record);
+      return rate===null?'—':rate.toFixed(1)+'%';
+    }
+
+    function renderWinRates(stats = buildWinRateStats()) {
+      const summary=document.getElementById('winRateSummary');
+      const fb=document.getElementById('formationWinRateBody');
+      const pb=document.getElementById('playerWinRateBody');
+      const filter=document.getElementById('winRateSearchInput');
+      const sort=document.getElementById('winRateSortSelect').value||'played';
+      const search=filter.value.trim().toLocaleLowerCase('ko');
+      const cards=[
+        ['등록 경기',stats.total,'경기','text-white'],
+        ['승률 집계',stats.included,'경기','text-emerald-300'],
+        ['미연결 경기',stats.unlinked,'경기','text-amber-300'],
+        ['확인 필요',stats.invalid,'경기','text-rose-300']
+      ];
+      summary.innerHTML=cards.map(([label,n,unit,color])=>`<div class="rounded-xl border border-slate-800 bg-slate-950 p-3">
+        <p class="text-xs text-slate-400">${label}</p><p class="text-xl font-extrabold ${color}">${n}<span class="text-xs ml-1 text-slate-400">${unit}</span></p>
+      </div>`).join('');
+      document.getElementById('winRateCoverageNote').textContent=
+        `미연결 쿼터 ${stats.unlinkedQuarters}개 · 경기/전적의 출전 연결에서 실제 해당 경기에 출전한 쿼터를 모두 연결하세요.`;
+      const bar=r=>r.played?`<div class="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-700" aria-hidden="true">
+        <div class="bg-emerald-500" style="width:${r.wins/r.played*100}%"></div><div class="bg-slate-500" style="width:${r.draws/r.played*100}%"></div><div class="bg-rose-500" style="width:${r.losses/r.played*100}%"></div></div>`:'';
+      const countCells=r=>`<td>${r.played}</td><td class="text-emerald-300">${r.wins}</td><td class="text-slate-300">${r.draws}</td><td class="text-rose-300">${r.losses}</td>`;
+      const rateCell=r=>`<td class="font-bold ${r.played?'text-emerald-300':'text-slate-500'}">${formatWinRate(r)}${bar(r)}</td>`;
+      fb.innerHTML=stats.formationRows.map(r=>`<tr>
+        <th scope="row" class="text-left font-bold text-white">${escapeHtml(r.label)}</th>${countCells(r)}
+        <td>${r.goalsFor} : ${r.goalsAgainst}</td>${rateCell(r)}
+      </tr>`).join('');
+      const cmpName=(a,b)=>a.name.localeCompare(b.name,'ko')||a.id.localeCompare(b.id);
+      const rows=stats.playerRows.filter(r=>!search||[r.name,r.pos,r.isMercenary?'용병':'회원'].some(v=>String(v??'').toLocaleLowerCase('ko').includes(search)));
+      rows.sort((a,b)=>{
+        if(sort==='name')return cmpName(a,b);
+        if(sort==='rate')return (winRateValue(b)??-1)-(winRateValue(a)??-1)||b.played-a.played||cmpName(a,b);
+        if(sort==='wins')return b.wins-a.wins||b.played-a.played||cmpName(a,b);
+        return b.played-a.played||b.wins-a.wins||cmpName(a,b);
+      });
+      document.getElementById('playerWinRateCount').textContent=`${rows.length}명`;
+      pb.innerHTML=rows.map(r=>`<tr>
+        <th scope="row" class="text-left"><button type="button" data-winrate-player="${escapeHtml(r.id)}" class="text-white font-bold hover:text-emerald-300 text-left">${escapeHtml(r.name)}</button><span class="block text-[10px] font-normal text-slate-400">${escapeHtml(r.pos)}${r.isMercenary?' · 용병':''}</span></th>
+        ${countCells(r)}${rateCell(r)}
+      </tr>`).join('')||'<tr><td colspan="6" class="text-slate-400">조회된 선수가 없습니다.</td></tr>';
+    }
+
 
     function formatFormationGroups(groups) {
       return (groups||[]).map(g=>g.label+' '+g.formation).join(' · ');
@@ -3012,7 +3145,7 @@
       renderPlayerRecords();
     }
 
-    function renderPlayerRecords() {
+    function renderPlayerRecords(winStats = null) {
       renderAbilityOverview();
       updatePlayerRecordsMode();
       const select = document.getElementById('playerRecordSelect');
@@ -3034,6 +3167,8 @@
       renderRecordStats(player);
       const year = activeSeasonYear;
       const r = buildPlayerRecord(player.id, year);
+      const win=(winStats||buildWinRateStats(year)).byPlayer.get(player.id);
+
       const items = [
         ['출석일', r.attendanceDays, '일'], ['확정 출전일', r.playDays, '일'],
         ['출전 쿼터', r.quarters, 'Q'], ['연결된 경기', r.linkedMatches, '경기'],
@@ -3044,7 +3179,11 @@
         <span class="text-xs text-slate-400">선호 ${escapeHtml(player.pos)} · ${player.isMercenary ? '용병' : '정회원'} · ${year ? escapeHtml(year)+'년' : '전체 기간'}</span>
       </div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${items.map(([label,n,unit],i) => `<div class="min-w-0 rounded-xl bg-slate-950 border border-slate-800 p-3">
         <p class="text-xs text-slate-400">${label}</p><p class="text-xl font-extrabold ${i===6?'text-amber-300':'text-white'}">${n}<span class="text-xs ml-1 text-slate-400">${unit}</span></p>
-      </div>`).join('')}</div>`;
+      </div>`).join('')}</div>` +
+      (win?`<div class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-emerald-800/60 bg-emerald-950/20 p-3">
+        <div><p class="text-xs text-emerald-300 font-bold">출전 경기 승률</p><p class="text-xs mt-1 text-slate-300">${win.played}경기 · ${win.wins}승 ${win.draws}무 ${win.losses}패 (유효 연결 기준)</p></div>
+        <strong class="text-xl font-extrabold text-emerald-300">${formatWinRate(win)}</strong>
+      </div>`:'');
       positionSummary.innerHTML = r.positions.length ? `<div class="space-y-2">${r.positions.map(([pos,count]) => `<div class="flex items-center gap-3 text-xs">
         <span class="w-12 font-bold text-white">${escapeHtml(pos)}</span><div class="flex-1 bg-slate-800 h-2.5 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${Math.min(100,Math.round(100*count/(r.appearances.length || 1)))}%"></div></div><span class="w-12 text-right text-slate-300 font-mono">${count}Q</span>
       </div>`).join('')}</div>` : '<p class="text-sm text-slate-400">확정된 출전 포지션 기록이 없습니다.</p>';
@@ -3565,7 +3704,9 @@
       renderMemberList();
       renderAttendanceMatrix();
       renderMatchesAndLeaderboard();
-      renderPlayerRecords();
+      const winStats=buildWinRateStats();
+      renderWinRates(winStats);
+      renderPlayerRecords(winStats);
       renderQuarterRecords();
     }
 
@@ -3807,11 +3948,13 @@
       document.getElementById('tacticsView').classList.toggle('hidden', tab !== 'tactics');
       document.getElementById('attendanceView').classList.toggle('hidden', tab !== 'attendance');
       document.getElementById('matchesView').classList.toggle('hidden', tab !== 'matches');
+      document.getElementById('winRatesView').classList.toggle('hidden',tab!=='winrates');
       document.getElementById('playerRecordsView').classList.toggle('hidden', tab !== 'records');
       document.getElementById('quarterRecordsView').classList.toggle('hidden', tab !== 'quarters');
       document.getElementById('membersView').classList.toggle('hidden',tab!=='members');
-      const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn', records: 'navPlayerRecordsBtn', quarters:'navQuarterRecordsBtn', members:'navMembersBtn' };
+      const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn', winrates:'navWinRatesBtn', records: 'navPlayerRecordsBtn', quarters:'navQuarterRecordsBtn', members:'navMembersBtn' };
       if (tab === 'tactics' || tab === 'matches') renderTodayOpponents();
+      if (tab === 'winrates') renderWinRates();
       if (tab === 'quarters') renderQuarterRecords();
       if (tab === 'records') renderPlayerRecords();
       if (tab === 'members') renderMemberList();
@@ -3869,6 +4012,13 @@
       document.getElementById('navTacticsBtn').addEventListener('click', () => switchMainTab('tactics'));
       document.getElementById('navAttendanceBtn').addEventListener('click', () => switchMainTab('attendance'));
       document.getElementById('navMatchesBtn').addEventListener('click', () => switchMainTab('matches'));
+      document.getElementById('navWinRatesBtn').addEventListener('click',()=>switchMainTab('winrates'));
+      document.getElementById('winRateSearchInput').addEventListener('input',()=>renderWinRates());
+      document.getElementById('winRateSortSelect').addEventListener('change',()=>renderWinRates());
+      document.getElementById('playerWinRateBody').addEventListener('click',e=>{
+        const btn=e.target.closest('button[data-winrate-player]');
+        if(btn)openPlayerRecords(btn.dataset.winratePlayer);
+      });
       document.getElementById('navPlayerRecordsBtn').addEventListener('click', () => {
         playerRecordsMode = canViewStats() ? 'overview' : 'detail';
         switchMainTab('records');

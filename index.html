@@ -1458,7 +1458,7 @@
       });
       if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
       if (error) {
-        if (error.code === 'PGRST202') throw new Error('Supabase SQL Editor에서 realtime_sync_migration.sql을 실행하세요.');
+        if (error.code === 'PGRST202') throw Object.assign(new Error('Supabase SQL Editor에서 realtime_sync_migration.sql을 실행하세요.'), {code:error.code});
         throw error;
       }
       const revision = Number(data);
@@ -1712,7 +1712,7 @@
 
     // 충돌/통신 실패 후 이전 스냅샷을 자동 재전송하지 않는다.
     // 이미 DB에 반영되었을 수도 있으므로 서버에서 다시 읽어 확인한다.
-    async function recoverSaveFailure(err, epoch) {
+    async function recoverSaveFailure(err, epoch, deletion = null) {
       console.error('[sync write]', err);
       writeGeneration++;
       syncFailed = true;
@@ -1726,6 +1726,21 @@
         await pullAllFromSupabase(epoch);
         if (epoch !== authEpoch) return;
         syncFailed = false;
+        if (deletion?.target === 'attendance_date') {
+          const remains = state.attendanceLogs.some(log => log.matchDate === deletion.value);
+          if (!remains) {
+            showToast('최신 DB에서 해당 일자의 출석 기록이 없는 것을 확인했습니다.', 'success');
+            return;
+          }
+          if (!isSyncConflict(err)) {
+            const code = err?.code ? ` (${String(err.code).slice(0,32)})` : '';
+            const detail = String(err?.message || '연결 상태를 확인하세요.').slice(0,240);
+            const hint = err?.code === '42883' && /text = date/.test(detail) ?
+              '\nSupabase SQL Editor에서 attendance_date_type_fix.sql을 실행하세요.' : '';
+            alert(`출석일 삭제 실패: 최신 DB에 해당 날짜의 기록이 남아 있습니다.\n오류${code}: ${detail}${hint}`);
+            return;
+          }
+        }
         alert(isSyncConflict(err) ?
           '다른 운영진이 먼저 저장했습니다. 이번 변경 및 대기 중인 변경은 저장되지 않았습니다. 최신 화면에서 다시 작업하세요.' :
           '저장 결과를 확인하기 위해 최신 DB를 조회했습니다. 현재 화면에서 반영 여부를 확인하고 저장되지 않은 작업은 다시 진행하세요.');
@@ -1811,11 +1826,15 @@
         await guardedMutation('delete', {target,value}, epoch);
         await pullAllFromSupabase(epoch);
         if (epoch !== authEpoch) return;
+        if (target === 'attendance_date' && state.attendanceLogs.some(log => log.matchDate === value)) {
+          showToast('삭제 요청 후 같은 날짜의 출석 기록이 남아 있습니다. 최신 기록을 확인하세요.', 'warn');
+          return;
+        }
         if (afterDelete) await afterDelete(epoch);
         if (epoch === authEpoch) showToast('삭제되었습니다.', 'success');
       } catch (err) {
         if (epoch !== authEpoch) return;
-        await recoverSaveFailure(err, epoch);
+        await recoverSaveFailure(err, epoch, {target,value});
       } finally {
         if (epoch === authEpoch) {
           exclusiveBusy = false;

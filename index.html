@@ -30,6 +30,31 @@
   <style>
     [hidden] { display: none !important; }
     #appShell:not([hidden]) { display: contents; }
+    /* 화면에 연결 상태 문구를 표시하지 않되, 상태 알림은 스크린 리더에 유지한다. */
+    #syncStatusText {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+    }
+    /* 작은 화면에서도 제목과 버튼이 서로 밀어내거나 화면 폭을 넘기지 않게 한다. */
+    #appHeader, #headerTopRow, #headerIdentity, #headerActions {
+      min-width: 0; max-width: 100%;
+    }
+    #mainNav, #tacticsControlsArea { min-width: 0; }
+    #headerTopRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+    #headerIdentity { flex: 0 1 auto; }
+    #headerIdentity h1 { white-space: nowrap; }
+    #headerActions { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
+    #headerActions button { flex: 0 0 auto; white-space: nowrap; }
+    #mainNav { width: 100%; max-width: 80rem; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+    #mainNav > button { flex: 0 0 auto; }
+    @media (max-width: 639px) {
+      #headerTopRow { gap: 6px 8px; }
+      #headerIdentity { gap: 6px; }
+      #headerIdentity > img { width: 32px; height: 32px; }
+      #headerIdentity > div { gap: 5px; }
+      #headerActions { gap: 4px; }
+      #headerActions button { padding-left: 8px; padding-right: 8px; min-height: 32px; }
+    }
     #matchReportDialog { width: min(94vw, 520px); max-height: 90vh; max-height: 90dvh; margin: auto; padding: 0; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 16px; overflow-y: auto; }
     #matchReportDialog::backdrop { background: rgba(0, 0, 0, .75); }
     #memberProfileDialog { width: min(94vw, 500px); max-height: 90vh; max-height: 90dvh; margin: auto; padding: 0; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 16px; overflow-y: auto; }
@@ -215,19 +240,19 @@
 
   <div id="appShell" hidden inert>
   <!-- 상단 헤더 -->
-  <header class="sticky top-0 z-50 bg-slate-900/95 backdrop-blur border-b border-slate-800 shadow-lg">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
+  <header id="appHeader" class="sticky top-0 z-50 w-full bg-slate-900/95 backdrop-blur border-b border-slate-800 shadow-lg">
+    <div class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-2 sm:py-3">
+      <div id="headerTopRow">
+        <div id="headerIdentity" class="flex items-center gap-2.5">
           <img src="./icons/icon-192.png" alt="" width="40" height="40" class="w-10 h-10 rounded-xl border border-orange-400/30 shrink-0" />
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 min-w-0">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">끌레마 FC</h1>
             <span id="staffRoleBadge" hidden class="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-bold whitespace-nowrap"></span>
             <span id="dbStatusBadge" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0" title="연결 상태"></span>
-            <span id="syncStatusText" class="text-[10px] text-slate-400 whitespace-nowrap" role="status" aria-live="polite"></span>
+            <span id="syncStatusText" role="status" aria-live="polite"></span>
           </div>
         </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
+        <div id="headerActions">
           <button id="installHeaderBtn" type="button" class="app-install-btn px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">앱 설치</button>
           <button id="openPwModalBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">비번 변경</button>
           <button id="retrySyncBtn" type="button" hidden class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 text-xs font-bold">새로고침</button>
@@ -237,7 +262,7 @@
     </div>
 
     <!-- 메인 내비게이션 탭 -->
-    <nav class="max-w-7xl mx-auto px-3 sm:px-6 flex gap-1 border-t border-slate-800/80 overflow-x-auto">
+    <nav id="mainNav" class="max-w-7xl mx-auto px-3 sm:px-6 flex gap-1 border-t border-slate-800/80 overflow-x-auto" aria-label="메인 메뉴">
       <button id="navTacticsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-400 border-b-2 border-emerald-400 whitespace-nowrap">전술판 &amp; 라인업</button>
       <button id="navQuarterRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">쿼터별 출전</button>
       <button id="navMatchesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">경기/전적 &amp; 공격포인트</button>
@@ -1247,8 +1272,9 @@
         realtimeReady ? '실시간 연결' : '자동 조회';
       status.title = remoteDirty ? '편집 중이면 창을 닫거나 저장 전에 최신 데이터 확인이 필요합니다.' : status.textContent;
       if (isSupabaseConnected && !syncFailed) {
-        badge.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
-        badge.title = '연결됨';
+        const color = remoteDirty ? 'bg-amber-400' : pendingWrites ? 'bg-sky-400' : 'bg-emerald-400';
+        badge.className = 'w-2.5 h-2.5 rounded-full shrink-0 ' + color;
+        badge.title = status.title || '연결됨';
       } else if (isSupabaseConnected) {
         badge.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0';
         badge.title = '동기화 실패';

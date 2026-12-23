@@ -234,44 +234,43 @@
           <button id="lockAppBtn" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">로그아웃</button>
         </div>
       </div>
-
-      <!-- 포메이션/쿼터/타이머 (전술판에서만 표시) -->
-      <div id="tacticsControlsArea" class="flex flex-wrap items-center gap-2">
-        <div class="formation-selector">
-          <select id="formationSelect" aria-label="포메이션 선택" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white">
-            <option value="4-2-3-1">4-2-3-1</option>
-            <option value="4-3-3">4-3-3</option>
-            <option value="4-4-2">4-4-2</option>
-            <option value="3-5-2">3-5-2</option>
-          </select>
-          <button id="formationHelpBtn" type="button" aria-label="포메이션별 전술 도움말" aria-haspopup="dialog" aria-controls="formationHelpDialog" title="포메이션별 전술 도움말">?</button>
-        </div>
-        <div class="flex items-center bg-slate-950 border border-slate-700 rounded-xl overflow-hidden text-xs font-bold">
-          <button id="quarterPrevBtn" class="px-2.5 py-1.5 hover:bg-slate-800">-</button>
-          <span id="quarterDisplay" class="px-2.5 py-1.5 text-emerald-400">1Q</span>
-          <button id="quarterNextBtn" class="px-2.5 py-1.5 hover:bg-slate-800">+</button>
-        </div>
-        <div id="matchTimerArea" hidden class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1 text-xs">
-          <span id="timerLabel" class="font-bold text-emerald-400">경기</span>
-          <span id="timerDisplay" class="font-mono font-extrabold text-white text-sm">25:00</span>
-          <button id="timerToggleBtn" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">시작</button>
-          <button id="presetMatchBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">25</button>
-          <button id="presetBreakBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">5</button>
-          <button id="timerResetBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">리셋</button>
-        </div>
-      </div>
     </div>
 
     <!-- 메인 내비게이션 탭 -->
     <nav class="max-w-7xl mx-auto px-3 sm:px-6 flex gap-1 border-t border-slate-800/80 overflow-x-auto">
       <button id="navTacticsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-400 border-b-2 border-emerald-400 whitespace-nowrap">전술판 &amp; 라인업</button>
-      <button id="navAttendanceBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">출석 현황</button>
-      <button id="navMatchesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">경기/전적 &amp; 공격포인트</button>
-      <button id="navWinRatesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">승률 분석</button>
-      <button id="navPlayerRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">선수별 기록</button>
-      <button id="navMembersBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">회원 현황</button>
       <button id="navQuarterRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">쿼터별 출전</button>
+      <button id="navMatchesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">경기/전적 &amp; 공격포인트</button>
+      <button id="navMembersBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">회원 현황</button>
+      <button id="navAttendanceBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">출석 현황</button>
+      <button id="navPlayerRecordsBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">선수별 기록</button>
+      <button id="navWinRatesBtn" class="px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap">승률 분석</button>
     </nav>
+    <!-- 포메이션/쿼터/타이머 (전술판에서만 표시) -->
+    <div id="tacticsControlsArea" class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 border-t border-slate-800/80">
+      <div class="formation-selector">
+        <select id="formationSelect" aria-label="포메이션 선택" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white">
+          <option value="4-2-3-1">4-2-3-1</option>
+          <option value="4-3-3">4-3-3</option>
+          <option value="4-4-2">4-4-2</option>
+          <option value="3-5-2">3-5-2</option>
+        </select>
+        <button id="formationHelpBtn" type="button" aria-label="포메이션별 전술 도움말" aria-haspopup="dialog" aria-controls="formationHelpDialog" title="포메이션별 전술 도움말">?</button>
+      </div>
+      <div class="flex items-center bg-slate-950 border border-slate-700 rounded-xl overflow-hidden text-xs font-bold">
+        <button id="quarterPrevBtn" class="px-2.5 py-1.5 hover:bg-slate-800">-</button>
+        <span id="quarterDisplay" class="px-2.5 py-1.5 text-emerald-400">1Q</span>
+        <button id="quarterNextBtn" class="px-2.5 py-1.5 hover:bg-slate-800">+</button>
+      </div>
+      <div id="matchTimerArea" hidden class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1 text-xs">
+        <span id="timerLabel" class="font-bold text-emerald-400">경기</span>
+        <span id="timerDisplay" class="font-mono font-extrabold text-white text-sm">25:00</span>
+        <button id="timerToggleBtn" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">시작</button>
+        <button id="presetMatchBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">25</button>
+        <button id="presetBreakBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">5</button>
+        <button id="timerResetBtn" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">리셋</button>
+      </div>
+    </div>
   </header>
 
   <!-- 메인 컨테이너 -->

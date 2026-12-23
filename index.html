@@ -224,12 +224,13 @@
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">끌레마 FC</h1>
             <span id="staffRoleBadge" hidden class="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-bold whitespace-nowrap"></span>
             <span id="dbStatusBadge" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0" title="연결 상태"></span>
+            <span id="syncStatusText" class="text-[10px] text-slate-400 whitespace-nowrap" role="status" aria-live="polite"></span>
           </div>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button id="installHeaderBtn" type="button" class="app-install-btn px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">앱 설치</button>
           <button id="openPwModalBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">비번 변경</button>
-          <button id="retrySyncBtn" type="button" hidden class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 text-xs font-bold">재저장</button>
+          <button id="retrySyncBtn" type="button" hidden class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 text-xs font-bold">새로고침</button>
           <button id="lockAppBtn" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">로그아웃</button>
         </div>
       </div>
@@ -1087,6 +1088,14 @@
     let authEpoch = 0;
     let writeQueue = Promise.resolve(true);
     let syncFailed = false;
+    let currentRevision = null;
+    let writeGeneration = 0;
+    let pendingWrites = 0;
+    let remoteDirty = false;
+    let realtimeChannel = null;
+    let realtimeReady = false;
+    let refreshTimer = null;
+    let syncPollTimer = null;
     let exclusiveBusy = false;
     let swapSlotId = null;
     let activeEventMatchId = null;
@@ -1123,6 +1132,10 @@
     function handleSupabaseError(err, context = '') {
       console.error(`[Supabase ${context}]`, err);
       const denied = err && (err.code === '42501' || err.status === 401 || err.status === 403 || /row-level security|permission denied|jwt/i.test(err.message || ''));
+      if (isSyncConflict(err)) {
+        showToast('다른 운영진이 변경했습니다. 저장되지 않았습니다. 최신 화면에서 다시 시도하세요.', 'error');
+        return;
+      }
       showToast(denied ? 'DB 접근 거부: 계정 역할과 RLS 정책을 확인하세요.' : 'DB 처리 실패: 연결 상태 및 콘솔 로그를 확인하세요.', 'error');
     }
 
@@ -1161,6 +1174,11 @@
 
     function clearPrivateState() {
       authEpoch++;
+      stopRealtimeSync();
+      currentRevision = null;
+      writeGeneration++;
+      pendingWrites = 0;
+      writeQueue = Promise.resolve(true);
       activeUserId = null;
       activeStaffRole = null;
       isSupabaseConnected = false;
@@ -1224,6 +1242,11 @@
       renderUndoQuarterUI();
       const badge = document.getElementById('dbStatusBadge');
       document.getElementById('retrySyncBtn').hidden = !(isSupabaseConnected && syncFailed);
+      const status = document.getElementById('syncStatusText');
+      status.textContent = !isSupabaseConnected ? '' : syncFailed ? '새로고침 필요' :
+        pendingWrites ? '저장 중' : remoteDirty ? '변경 확인 필요' :
+        realtimeReady ? '실시간 연결' : '자동 조회';
+      status.title = remoteDirty ? '편집 중이면 창을 닫거나 저장 전에 최신 데이터 확인이 필요합니다.' : status.textContent;
       if (isSupabaseConnected && !syncFailed) {
         badge.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
         badge.title = '연결됨';
@@ -1252,7 +1275,7 @@
     }
 
     // 읽기 전용. 원격 데이터가 비어 있어도 로컬 데이터를 자동 등록하지 않는다.
-    async function pullAllFromSupabase(epoch = authEpoch) {
+    async function readAllFromSupabase(epoch = authEpoch) {
       const readRows = async (table, columns = '*') => {
         const rows = [];
         const pageSize = 500;
@@ -1358,11 +1381,168 @@
       }));
       normalizeCurrentLineup(remote);
       normalizeRotationQueue(remote);
+      return remote;
+    }
+
+    async function readSyncRevision(epoch = authEpoch) {
+      if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
+      const {data,error} = await supabaseClient.from('clema_sync_state').select('revision').eq('id',1).single();
+      if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
+      if (error) {
+        if (['42P01','PGRST205','PGRST204'].includes(error.code)) {
+          throw new Error('Supabase SQL Editor에서 realtime_sync_migration.sql을 먼저 실행하세요.');
+        }
+        throw error;
+      }
+      const revision = Number(data?.revision);
+      if (data?.revision == null || !Number.isSafeInteger(revision) || revision < 0) throw new Error('동기화 버전 확인 실패');
+      return revision;
+    }
+
+    // 조회 중 다른 기기가 저장하면 읽은 스냅샷을 버리고 재조회한다.
+    async function pullAllFromSupabase(epoch = authEpoch) {
+      let remote, revision;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const before = await readSyncRevision(epoch);
+        remote = await readAllFromSupabase(epoch);
+        revision = await readSyncRevision(epoch);
+        if (revision === before) break;
+        remote = null;
+      }
+      if (!remote || epoch !== authEpoch) throw new Error('최신 데이터 조회 중 변경되었습니다. 다시 시도하세요.');
+      currentRevision = revision;
+      remoteDirty = false;
+      swapSlotId = null;
       state = remote;
       syncedAppearances = new Map(remote.appearances.map(row => [row.id, appearanceFingerprint(row)]));
       syncedAttendance = new Map(remote.attendanceLogs.map(row => [row.id, attendanceFingerprint(row)]));
       document.getElementById('formationSelect').value = state.formation;
       renderAll();
+      updateDbStatusUI();
+    }
+
+    function isSyncConflict(err) {
+      return err?.code === '40001' || /CLEMA_SYNC_CONFLICT/.test(err?.message || '');
+    }
+
+    async function guardedMutation(action, payload, epoch = authEpoch) {
+      if (epoch !== authEpoch || !isSupabaseConnected || syncFailed || currentRevision === null)
+        throw new Error('최신 DB 상태를 확인한 후 다시 시도하세요.');
+      const {data,error} = await supabaseClient.rpc('clema_guarded_mutation', {
+        p_expected_revision: currentRevision, p_action: action, p_payload: payload
+      });
+      if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
+      if (error) {
+        if (error.code === 'PGRST202') throw new Error('Supabase SQL Editor에서 realtime_sync_migration.sql을 실행하세요.');
+        throw error;
+      }
+      const revision = Number(data);
+      if (data == null || !Number.isSafeInteger(revision) || revision < currentRevision)
+        throw new Error('저장 결과의 동기화 버전 확인 실패');
+      currentRevision = revision;
+      return revision;
+    }
+
+    function isEditOpen() {
+      return !!recordStatsEditor ||
+        ['memberProfileDialog','quarterDeleteDialog','appearanceLinkDialog'].some(id => document.getElementById(id).open) ||
+        ['playerModal','arrivalOrderModal','gkPickerModal','matchModal','eventModal'].some(id => !document.getElementById(id).classList.contains('hidden'));
+    }
+
+    function closeStaleEditors() {
+      recordStatsEditor = null;
+      swapSlotId = null;
+      [closeMemberProfile,closeQuarterDelete,closeAppearanceLink,closePlayerModal,closeArrivalOrderModal,
+        closeGkPickerModal,closeMatchModal,closeEventModal].forEach(close => close());
+    }
+
+    function stopRealtimeSync() {
+      clearTimeout(refreshTimer);
+      clearInterval(syncPollTimer);
+      refreshTimer = syncPollTimer = null;
+      remoteDirty = realtimeReady = false;
+      const channel = realtimeChannel;
+      const client = supabaseClient;
+      realtimeChannel = null;
+      // auth 상태 콜백 내부에서 다른 Supabase API를 직접 호출하지 않는다.
+      if (channel && client) setTimeout(() => { client.removeChannel(channel).catch(console.warn); }, 0);
+    }
+
+    function scheduleRemoteRefresh(delay = 300, epoch = authEpoch) {
+      if (epoch !== authEpoch || !isSupabaseConnected || refreshTimer !== null) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        refreshRemoteState(epoch);
+      }, delay);
+    }
+
+    async function refreshRemoteState(epoch = authEpoch) {
+      if (epoch !== authEpoch || !isSupabaseConnected || syncFailed || document.hidden) return;
+      if (exclusiveBusy || pendingWrites) {
+        scheduleRemoteRefresh(1000, epoch);
+        return;
+      }
+      // 편집 폼/선수 선택이 열렸을 때 입력값을 자동 덮지 않는다.
+      // 저장 시 서버 버전 검사로 오래된 수정은 거절된다.
+      if (isEditOpen()) {
+        if (remoteDirty) scheduleRemoteRefresh(1500, epoch);
+        else {
+          try {
+            const version = await readSyncRevision(epoch);
+            if (epoch !== authEpoch || !isSupabaseConnected) return;
+            if (version !== currentRevision) { remoteDirty = true; updateDbStatusUI(); scheduleRemoteRefresh(1500, epoch); }
+          } catch (err) { console.warn('[sync version]', err); }
+        }
+        return;
+      }
+      const shell = document.getElementById('appShell');
+      // 버전 확인과 조회 중 새로 발생하는 로컬 조작을 차단한다.
+      exclusiveBusy = true;
+      shell.inert = true;
+      try {
+        const version = await readSyncRevision(epoch);
+        if (epoch !== authEpoch) return;
+        if (version !== currentRevision) {
+          await pullAllFromSupabase(epoch);
+          if (epoch !== authEpoch) return;
+          showToast('다른 기기의 변경사항을 반영했습니다.', 'info');
+        }
+        remoteDirty = false;
+      } catch (err) {
+        if (epoch === authEpoch) {
+          console.warn('[realtime refresh]', err);
+          // 서버 검사 없이 저장할 수는 없으므로, 연결이 복구되면 재조회한다.
+          remoteDirty = true;
+        }
+      } finally {
+        if (epoch === authEpoch) {
+          exclusiveBusy = false;
+          shell.inert = !isSupabaseConnected;
+          updateDbStatusUI();
+        }
+      }
+    }
+
+    function startRealtimeSync(epoch) {
+      stopRealtimeSync();
+      syncPollTimer = setInterval(() => scheduleRemoteRefresh(0, epoch), 15000);
+      try {
+        realtimeChannel = supabaseClient.channel('clema-sync-' + epoch)
+          .on('postgres_changes', {event:'UPDATE', schema:'public', table:'clema_sync_state', filter:'id=eq.1'}, payload => {
+            if (epoch !== authEpoch || !isSupabaseConnected) return;
+            const revision = Number(payload.new?.revision);
+            if (Number.isSafeInteger(revision) && currentRevision !== null && revision <= currentRevision) return;
+            remoteDirty = true;
+            updateDbStatusUI();
+            scheduleRemoteRefresh(300, epoch);
+          }).subscribe(status => {
+            if (epoch !== authEpoch || !isSupabaseConnected) return;
+            realtimeReady = status === 'SUBSCRIBED';
+            updateDbStatusUI();
+            if (realtimeReady) scheduleRemoteRefresh(0, epoch);
+          });
+      } catch (err) { console.warn('[realtime subscribe]', err); }
+      updateDbStatusUI();
     }
 
     async function connectStaff(user) {
@@ -1384,6 +1564,7 @@
       syncFailed = false;
       updateDbStatusUI();
       hideAuthGate();
+      startRealtimeSync(epoch);
     }
 
     async function initSupabase() {
@@ -1454,15 +1635,6 @@
     }
 
     async function syncAllToSupabase(snapshot, epoch) {
-      const ensureSession = () => {
-        if (!isSupabaseConnected || epoch !== authEpoch) throw new Error('세션이 종료되었습니다.');
-      };
-      const upsert = async (table, rows) => {
-        ensureSession();
-        if (Array.isArray(rows) && !rows.length) return;
-        const { error } = await supabaseClient.from(table).upsert(rows);
-        if (error) throw error;
-      };
       if (snapshot.statsScale !== STAT_MAX || snapshot.players.some(p => !isValidPlayerStats(p.stats))) {
         throw new Error('잘못된 선수 능력치입니다. 저장을 중단합니다.');
       }
@@ -1471,80 +1643,108 @@
         present: !!p.present, arrival_order: p.arrivalOrder || null,
         quarters_played: p.quartersPlayed || 0, is_mercenary: !!p.isMercenary
       }));
-      if (canViewStats()) {
-        await upsert('clema_players', playerRows);
-      } else if (activeStaffRole === 'staff') {
-        ensureSession();
-        const rows = playerRows.map(({id,name,pos,is_mercenary,present,arrival_order,quarters_played}) =>
-          ({id,name,pos,is_mercenary,present,arrival_order,quarters_played}));
-        if (rows.length) {
-          const {error} = await supabaseClient.rpc('clema_save_existing_players', {p_rows:rows});
-          if (error) throw error;
-        }
-      } else throw new Error('계정 역할이 없습니다.');
-      ensureSession();
-      await upsert('clema_matches', snapshot.matches.map(m => ({
-        id: m.id, match_date: m.matchDate, opponent: m.opponent,
-        our_score: m.ourScore || 0, opp_score: m.oppScore || 0, notes: m.notes || ''
-      })));
-      // 이력은 신규/변경분만 기록한다. 다른 기기에서 연결 해제/삭제된 기존 이력을 재등록하지 않는다.
+      if (!canViewStats() && activeStaffRole !== 'staff') throw new Error('계정 역할이 없습니다.');
       const changedAppearances = (snapshot.appearances || []).filter(a =>
         syncedAppearances.get(a.id) !== appearanceFingerprint(a));
-      await upsert('clema_player_appearances', changedAppearances.map(a => ({
-        id: a.id, confirmation_id: a.confirmationId, player_id: a.playerId,
-        match_date: a.matchDate, match_id: a.matchId || null, quarter: a.quarter,
-        formation: a.formation, position: a.position, slot_id: a.slotId, confirmed_at: a.confirmedAt, our_player_limit: normalizePlayerLimit(a.ourPlayerLimit)
-      })));
-      ensureSession();
-      changedAppearances.forEach(a => syncedAppearances.set(a.id, appearanceFingerprint(a)));
-      await upsert('clema_match_state', {
-        id: 1, formation: snapshot.formation, quarter: snapshot.quarter,
-        our_player_limit: normalizePlayerLimit(snapshot.ourPlayerLimit), ally_slots: snapshot.allySlots,
-        lineup: snapshot.lineup, selected_ids: snapshot.selectedIds,
-        previous_gk_id: snapshot.previousGkId, rotation_queue: snapshot.rotationQueue,
-        last_quarter_undo: snapshot.lastQuarterUndo,
-        today_opponents: snapshot.todayOpponents,
-        updated_at: new Date().toISOString()
-      });
-      // 신규/수정된 출석 기록만 저장한다. 다른 작업에서 오래된 출석 데이터를 재등록하지 않는다.
       const changedAttendance = snapshot.attendanceLogs.filter(l =>
         syncedAttendance.get(l.id) !== attendanceFingerprint(l));
-      await upsert('clema_attendance_logs', changedAttendance.map(l => ({
-        id: l.id, match_date: l.matchDate, player_id: l.playerId, status: !!l.status,
-        checked_in_at: l.checkedInAt || null, check_in_quarter: l.checkInQuarter ?? null, check_in_order: l.checkInOrder ?? null, checked_out_at: l.checkedOutAt || null,
-        check_out_quarter: l.checkOutQuarter ?? null, departure_effective_quarter: l.departureEffectiveQuarter ?? null
-      })));
-      ensureSession();
+      const payload = {
+        players: canViewStats() ? playerRows : playerRows.map(({id,name,pos,is_mercenary,present,arrival_order,quarters_played}) =>
+          ({id,name,pos,is_mercenary,present,arrival_order,quarters_played})),
+        matches: snapshot.matches.map(m => ({
+          id: m.id, match_date: m.matchDate, opponent: m.opponent,
+          our_score: m.ourScore || 0, opp_score: m.oppScore || 0, notes: m.notes || ''
+        })),
+        appearances: changedAppearances.map(a => ({
+          id: a.id, confirmation_id: a.confirmationId, player_id: a.playerId,
+          match_date: a.matchDate, match_id: a.matchId || null, quarter: a.quarter,
+          formation: a.formation, position: a.position, slot_id: a.slotId,
+          confirmed_at: a.confirmedAt, our_player_limit: normalizePlayerLimit(a.ourPlayerLimit)
+        })),
+        match_state: [{
+          id: 1, formation: snapshot.formation, quarter: snapshot.quarter,
+          our_player_limit: normalizePlayerLimit(snapshot.ourPlayerLimit), ally_slots: snapshot.allySlots,
+          lineup: snapshot.lineup, selected_ids: snapshot.selectedIds,
+          previous_gk_id: snapshot.previousGkId, rotation_queue: snapshot.rotationQueue,
+          last_quarter_undo: snapshot.lastQuarterUndo, today_opponents: snapshot.todayOpponents,
+          updated_at: new Date().toISOString()
+        }],
+        attendance: changedAttendance.map(l => ({
+          id: l.id, match_date: l.matchDate, player_id: l.playerId, status: !!l.status,
+          checked_in_at: l.checkedInAt || null, check_in_quarter: l.checkInQuarter ?? null,
+          check_in_order: l.checkInOrder ?? null, checked_out_at: l.checkedOutAt || null,
+          check_out_quarter: l.checkOutQuarter ?? null, departure_effective_quarter: l.departureEffectiveQuarter ?? null
+        })),
+        events: snapshot.matchEvents.map(ev => ({
+          id: ev.id, match_id: ev.matchId, player_id: ev.playerId, event_type: ev.eventType
+        }))
+      };
+      await guardedMutation('save', payload, epoch);
+      // 트랜잭션 성공 이후에만 기준 스냅샷을 갱신한다.
+      changedAppearances.forEach(a => syncedAppearances.set(a.id, appearanceFingerprint(a)));
       changedAttendance.forEach(l => syncedAttendance.set(l.id, attendanceFingerprint(l)));
-      await upsert('clema_match_events', snapshot.matchEvents.map(ev => ({
-        id: ev.id, match_id: ev.matchId, player_id: ev.playerId, event_type: ev.eventType
-      })));
-      ensureSession();
     }
 
-    // 순차 저장: 이전 스냅샷이 늦게 도착하여 새 데이터나 삭제된 데이터를 덮는 일을 줄인다.
+    // 충돌/통신 실패 후 이전 스냅샷을 자동 재전송하지 않는다.
+    // 이미 DB에 반영되었을 수도 있으므로 서버에서 다시 읽어 확인한다.
+    async function recoverSaveFailure(err, epoch) {
+      console.error('[sync write]', err);
+      writeGeneration++;
+      syncFailed = true;
+      const shell = document.getElementById('appShell');
+      const wasBusy = exclusiveBusy;
+      exclusiveBusy = true;
+      shell.inert = true;
+      try {
+        closeStaleEditors();
+        updateDbStatusUI();
+        await pullAllFromSupabase(epoch);
+        if (epoch !== authEpoch) return;
+        syncFailed = false;
+        alert(isSyncConflict(err) ?
+          '다른 운영진이 먼저 저장했습니다. 이번 변경 및 대기 중인 변경은 저장되지 않았습니다. 최신 화면에서 다시 작업하세요.' :
+          '저장 결과를 확인하기 위해 최신 DB를 조회했습니다. 현재 화면에서 반영 여부를 확인하고 저장되지 않은 작업은 다시 진행하세요.');
+      } catch (refreshError) {
+        if (epoch !== authEpoch) return;
+        console.error('[sync recovery]', refreshError);
+        currentRevision = null;
+        alert('DB 상태를 확인할 수 없습니다. 이전 변경을 다시 저장하지 않습니다. 앱을 새로고침한 뒤 작업하세요.');
+      } finally {
+        if (epoch === authEpoch) {
+          exclusiveBusy = wasBusy;
+          shell.inert = wasBusy || !isSupabaseConnected;
+          updateDbStatusUI();
+        }
+      }
+    }
+
     function saveState() {
       normalizeCurrentLineup();
       normalizeRotationQueue();
       state.todayOpponents = normalizeTodayOpponents(state.todayOpponents);
-      if (!isSupabaseConnected || !supabaseClient) return Promise.resolve(false);
+      if (!isSupabaseConnected || !supabaseClient || syncFailed || currentRevision === null) {
+        if (isSupabaseConnected) showToast('앱을 새로고침한 뒤 다시 작업하세요.', 'warn');
+        return Promise.resolve(false);
+      }
       const snapshot = JSON.parse(JSON.stringify(state));
       const epoch = authEpoch;
+      const generation = writeGeneration;
+      pendingWrites++;
+      updateDbStatusUI();
       writeQueue = writeQueue.then(async () => {
-        if (epoch !== authEpoch || !isSupabaseConnected) return false;
+        if (epoch !== authEpoch || !isSupabaseConnected || generation !== writeGeneration || syncFailed) return false;
         try {
           await syncAllToSupabase(snapshot, epoch);
-          if (epoch !== authEpoch) return false;
-          syncFailed = false;
-          updateDbStatusUI();
-          return true;
+          return epoch === authEpoch;
         } catch (err) {
-          if (epoch === authEpoch) {
-            syncFailed = true;
-            updateDbStatusUI();
-            handleSupabaseError(err, 'syncAll');
-          }
+          if (epoch === authEpoch) await recoverSaveFailure(err, epoch);
           return false;
+        }
+      }).finally(() => {
+        if (epoch === authEpoch) {
+          pendingWrites = Math.max(0,pendingWrites-1);
+          updateDbStatusUI();
+          if (!pendingWrites && remoteDirty) scheduleRemoteRefresh(0, epoch);
         }
       });
       return writeQueue;
@@ -1573,54 +1773,29 @@
       }
     }
 
-    async function runDelete(task) {
-      if (!isSupabaseConnected || exclusiveBusy) return;
+    async function runDelete(target, value, afterDelete) {
+      if (!isSupabaseConnected || exclusiveBusy || syncFailed) return;
       const epoch = authEpoch;
       exclusiveBusy = true;
-      document.getElementById('appShell').inert = true;
+      const shell = document.getElementById('appShell');
+      shell.inert = true;
       try {
+        const generation = writeGeneration;
         await writeQueue;
+        if (epoch !== authEpoch || generation !== writeGeneration || syncFailed) return;
+        await guardedMutation('delete', {target,value}, epoch);
+        await pullAllFromSupabase(epoch);
         if (epoch !== authEpoch) return;
-        if (syncFailed) {
-          showToast('저장 오류를 해결한 뒤 삭제하세요. 상단 재저장 버튼을 이용하세요.', 'error');
-          return;
-        }
-        const remove = async (table, column, value, mustExist = true) => {
-          if (table === 'clema_players' && !canManagePlayers()) throw new Error('감독/코치만 선수를 삭제할 수 있습니다.');
-          if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
-          const { error, count } = await supabaseClient.from(table).delete({ count: 'exact' }).eq(column, value);
-          if (error) throw error;
-          if (mustExist && count === 0) {
-            const err = new Error('삭제할 데이터가 없거나 삭제 권한이 없습니다. RLS 정책을 확인하세요.');
-            err.code = 'NO_DELETE_ROWS';
-            throw err;
-          }
-          return count;
-        };
-        await task(remove);
-        if (epoch !== authEpoch) return;
-        showToast('삭제되었습니다.', 'success');
+        if (afterDelete) await afterDelete(epoch);
+        if (epoch === authEpoch) showToast('삭제되었습니다.', 'success');
       } catch (err) {
-        if (epoch === authEpoch) {
-          if (err.code === 'NO_DELETE_ROWS' || err.code === 'ATTENDANCE_DATE_REMAINS') {
-            console.error('[Supabase delete]', err);
-            showToast(err.message, 'error');
-          } else {
-            handleSupabaseError(err, 'delete');
-          }
-          try { await pullAllFromSupabase(epoch); renderEventList(); }
-          catch (refreshError) {
-            if (epoch === authEpoch) {
-              syncFailed = true;
-              updateDbStatusUI();
-              handleSupabaseError(refreshError, 'refreshAfterDelete');
-            }
-          }
-        }
+        if (epoch !== authEpoch) return;
+        await recoverSaveFailure(err, epoch);
       } finally {
         if (epoch === authEpoch) {
           exclusiveBusy = false;
-          if (isSupabaseConnected) document.getElementById('appShell').inert = false;
+          shell.inert = !isSupabaseConnected;
+          updateDbStatusUI();
         }
       }
     }
@@ -1854,24 +2029,7 @@
         return;
       }
       if (!confirm(`${matchDate} 출석 기록 ${logs.length}건을 모두 삭제하시겠습니까?\n경기 결과, 확정 출전 이력과 득점/어시스트 기록은 유지됩니다.\n삭제한 출석 기록은 자동 복구되지 않습니다.`)) return;
-      await runDelete(async remove => {
-        const epoch = authEpoch;
-        // 해당 날짜 출석 기록만 삭제한다. clema_matches 및 clema_match_events는 변경하지 않는다.
-        await remove('clema_attendance_logs', 'match_date', matchDate);
-        if (epoch !== authEpoch) return;
-
-        // 삭제 성공 후 서버 조회가 실패하더라도 이 기기에서 삭제된 기록을 다시 저장하지 않는다.
-        state.attendanceLogs.filter(l => l.matchDate === matchDate)
-          .forEach(l => syncedAttendance.delete(l.id));
-        state.attendanceLogs = state.attendanceLogs.filter(l => l.matchDate !== matchDate);
-        renderAttendanceMatrix();
-        await pullAllFromSupabase(epoch);
-        if (state.attendanceLogs.some(l => l.matchDate === matchDate)) {
-          const err = new Error('날짜의 일부 출석 기록이 남아 있습니다. 다른 기기의 수정 또는 RLS 정책을 확인하세요.');
-          err.code = 'ATTENDANCE_DATE_REMAINS';
-          throw err;
-        }
-      });
+      await runDelete('attendance_date', matchDate);
     }
 
     function assignManualGK(playerId) {
@@ -2129,18 +2287,18 @@
       const epoch = authEpoch;
       const shell = document.getElementById('appShell');
       let lockForReload = false;
+      const generation = writeGeneration;
       exclusiveBusy = true;
       shell.inert = true;
       renderUndoQuarterUI();
       try {
         await writeQueue;
         if (epoch !== authEpoch) return false;
-        if (syncFailed || state.lastQuarterUndo?.confirmationId !== undo.confirmationId) {
+        if (generation !== writeGeneration || syncFailed || state.lastQuarterUndo?.confirmationId !== undo.confirmationId) {
           showToast('저장 상태가 변경되었습니다. 저장 상태를 먼저 확인하세요.', 'warn');
           return false;
         }
-        const { error } = await supabaseClient.rpc('clema_undo_last_quarter', { p_confirmation_id: undo.confirmationId });
-        if (error) throw error;
+        await guardedMutation('undo', { p_confirmation_id: undo.confirmationId }, epoch);
         if (epoch !== authEpoch) return false;
         swapSlotId = null;
         await pullAllFromSupabase(epoch);
@@ -2151,6 +2309,7 @@
       } catch (err) {
         if (epoch !== authEpoch) return false;
         console.error('[undo quarter]', err);
+        if (isSyncConflict(err)) { await recoverSaveFailure(err, epoch); return false; }
         // RPC 응답이 끊겨도 실제 DB에서 취소되었을 수 있으므로, 절대 기존 상태를 재저장하지 않는다.
         try {
           await pullAllFromSupabase(epoch);
@@ -2584,7 +2743,7 @@
       status.textContent='경기 기록 확인 중...';
       await writeQueue;
       if(token!==reportGeneration || epoch!==authEpoch) return;
-      if(syncFailed){status.textContent='저장되지 않은 변경사항이 있습니다. 재저장 후 다시 시도하세요.';return;}
+      if(syncFailed){status.textContent='저장되지 않은 변경사항이 있습니다. 새로고침 후 다시 시도하세요.';return;}
       const report=buildMatchReport(date);
       if(!report){status.textContent='해당 날짜에 등록된 경기 결과가 없습니다.';return;}
       status.textContent='이미지 생성 중...';
@@ -3092,7 +3251,7 @@
       try {
         await writeQueue;
         if(!current())return;
-        if(syncFailed){status.textContent='저장되지 않은 변경사항이 있습니다. 재저장 후 다시 시도하세요.';return;}
+        if(syncFailed){status.textContent='저장되지 않은 변경사항이 있습니다. 새로고침 후 다시 시도하세요.';return;}
         const players=sortedAbilityPlayers().map(p=>({name:p.name,pos:p.pos,isMercenary:p.isMercenary,stats:{...p.stats}}));
         if(!players.length){status.textContent='등록된 선수가 없습니다.';return;}
         const date=getTodayISO();
@@ -3273,7 +3432,7 @@
       if (activeAppearanceLinkMatchId === match.id) closeAppearanceLink();
       renderAll();
       if (saved) showToast(`${groups.length}개 쿼터의 경기 연결 상태를 저장했습니다.`, 'success');
-      else showToast('연결 저장 실패: 재저장 버튼을 이용하세요.', 'error');
+      else showToast('연결을 저장하지 못했습니다. 최신 기록을 확인하세요.', 'error');
     }
 
     function isInSeason(date, year = activeSeasonYear) {
@@ -3414,19 +3573,19 @@
       const adjust=el('quarterDeleteAdjust').checked && !el('quarterDeleteAdjust').disabled && selection.date===getTodayISO();
       const epoch=authEpoch, shell=el('appShell'), btn=el('submitQuarterDeleteBtn');
       let lockForReload=false,rpcStarted=false;
+      const generation = writeGeneration;
       exclusiveBusy=true; shell.inert=true;btn.disabled=true;
       el('quarterDeleteStatus').textContent='삭제 중...';
       renderUndoQuarterUI();
       try {
         await writeQueue;
         if(epoch!==authEpoch || !isSupabaseConnected)return;
-        if(syncFailed){el('quarterDeleteStatus').textContent='이전 저장 오류가 있습니다. 창을 닫고 재저장 후 이용하세요.';return;}
+        if(generation !== writeGeneration || syncFailed){el('quarterDeleteStatus').textContent='이전 저장 오류가 있습니다. 창을 닫고 새로고침 후 이용하세요.';return;}
         rpcStarted=true;
-        const {error}=await supabaseClient.rpc('clema_delete_confirmed_quarter',{
+        await guardedMutation('quarter_delete',{
           p_confirmation_id:selection.id,p_match_date:selection.date,p_quarter:selection.quarter,
           p_expected_count:selection.count,p_adjust_current:adjust
-        });
-        if(error)throw error;
+        }, epoch);
         if(epoch!==authEpoch)return;
         await pullAllFromSupabase(epoch);
         if(epoch!==authEpoch)return;
@@ -3437,6 +3596,7 @@
       }catch(err){
         if(epoch!==authEpoch)return;
         console.error('[delete confirmed quarter]',err);
+        if (isSyncConflict(err)) { await recoverSaveFailure(err, epoch); return; }
         const msg=err.code==='PGRST202'||err.code==='42883'?'Supabase SQL Editor에서 quarter_delete_migration.sql을 실행하세요.':(err.message||'삭제 여부를 확인하세요.');
         if(!rpcStarted){el('quarterDeleteStatus').textContent=msg;return;}
         // 응답 단절 시에도 실제 DB에 반영되었을 수 있으므로 다시 조회한다.
@@ -3638,21 +3798,21 @@
       const mercenary = el('memberMercenaryInput').checked;
       const epoch = authEpoch;
       let lockForReload = false;
+      const generation = writeGeneration;
       exclusiveBusy = true; shell.inert = true; btn.disabled = true;
       status.textContent = '저장 중...';
       try {
         await writeQueue;
         if (epoch !== authEpoch || !isSupabaseConnected) return;
-        if (syncFailed) {
-          status.textContent = '이전 저장 오류가 있습니다. 창을 닫고 상단 재저장 후 다시 시도하세요.';
+        if (generation !== writeGeneration || syncFailed) {
+          status.textContent = '이전 저장 오류가 있습니다. 창을 닫고 상단 새로고침 후 다시 시도하세요.';
           return;
         }
-        const {error} = await supabaseClient.rpc('clema_save_member_profile', {
+        await guardedMutation('member_save', {
           p_player_id:id, p_name:name, p_pos:pos, p_is_mercenary:mercenary,
           p_jersey_number:jersey||null, p_uniform_size:size||null, p_birth_year:birth,
           p_member_type:type, p_phone:phone||null, p_create:create
-        });
-        if (error) throw error;
+        }, epoch);
         if (epoch !== authEpoch) return;
         // RPC 성공 후에는 전체 스냅샷 저장을 호출하지 않는다.
         closeMemberProfile();
@@ -3662,13 +3822,14 @@
         } catch {
           if (epoch !== authEpoch) return;
           lockForReload = true;
+          syncFailed = true;
+          currentRevision = null;
+          updateDbStatusUI();
           alert('회원정보는 저장되었으나 최신 데이터 조회에 실패했습니다. 앱을 새로고침한 뒤 이용하세요.');
         }
       } catch (err) {
         if (epoch !== authEpoch) return;
-        status.textContent = ['PGRST202','42883'].includes(err.code) ?
-          'Supabase에서 member_profile_migration.sql을 실행하세요.' :
-          '회원정보 저장 실패. 입력값과 권한 또는 연결 상태를 확인하세요. 저장 여부가 불확실하면 새로고침 후 확인하세요.';
+        await recoverSaveFailure(err, epoch);
       } finally {
         if (epoch === authEpoch) {
           exclusiveBusy = lockForReload;
@@ -3682,17 +3843,7 @@
       if (!canManagePlayers() || !isSupabaseConnected || exclusiveBusy) return;
       const p = getPlayerById(id);
       if (!p || !confirm(`${p.name} 회원을 삭제할까요?\n선수 명단과 해당 선수의 출전 이력도 삭제됩니다. 계속하시겠습니까?`)) return;
-      await runDelete(async remove => {
-        const epoch = authEpoch;
-        await remove('clema_players', 'id', id);
-        if (epoch !== authEpoch) return;
-        await pullAllFromSupabase(epoch);
-        state.selectedIds = state.selectedIds.filter(x => x !== id);
-        Object.keys(state.lineup).forEach(k => { if (state.lineup[k] === id) delete state.lineup[k]; });
-        if (state.previousGkId === id) state.previousGkId = null;
-        renderAll();
-        if (!await saveState()) throw new Error('선수 삭제 후 배치 저장 실패');
-      });
+      await runDelete('player', id);
     }
 
     function renderAll() {
@@ -4140,9 +4291,10 @@
         const btn = e.target.closest('button[data-record-player]');
         if (btn) openPlayerRecords(btn.dataset.recordPlayer);
       });
-      document.getElementById('retrySyncBtn').addEventListener('click', async () => {
-        if (await saveState()) showToast('저장 완료', 'success');
-      });
+      document.getElementById('retrySyncBtn').addEventListener('click', () => location.reload());
+      window.addEventListener('focus', () => scheduleRemoteRefresh(0));
+      window.addEventListener('online', () => scheduleRemoteRefresh(0));
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleRemoteRefresh(0); });
 
       document.getElementById('formationSelect').addEventListener('change', e => { state.formation = e.target.value; state.allySlots = []; swapSlotId = null; aiOptimizeLineup(false); });
       document.getElementById('formationHelpBtn').addEventListener('click', openFormationHelp);
@@ -4169,7 +4321,7 @@
       document.getElementById('confirmQuarterBtn').addEventListener('click', async e => {
         const btn = e.currentTarget;
         if (btn.disabled || !isSupabaseConnected || exclusiveBusy) return;
-        if (syncFailed) { showToast('이전 저장 오류를 먼저 해결하세요. 상단 재저장 버튼을 이용하세요.', 'warn'); return; }
+        if (syncFailed) { showToast('이전 저장 오류를 먼저 해결하세요. 상단 새로고침 버튼을 이용하세요.', 'warn'); return; }
         const quarter = state.quarter;
         const epoch = authEpoch;
         btn.disabled = true;
@@ -4368,12 +4520,7 @@
         else if (matchAction === 'edit') openMatchModal(id);
         else if (matchAction === 'delete') {
           if (!confirm('경기 및 관련 득점/도움 기록을 삭제할까요?\n확정된 출전 포지션 이력은 날짜별 미연결 기록으로 유지됩니다.')) return;
-          await runDelete(async remove => {
-            const epoch = authEpoch;
-            await remove('clema_match_events', 'match_id', id, false);
-            await remove('clema_matches', 'id', id);
-            if (epoch === authEpoch) await pullAllFromSupabase(epoch);
-          });
+          await runDelete('match', id);
         }
       });
 
@@ -4391,13 +4538,7 @@
         const btn = e.target.closest('button[data-del-ev]'); if (!btn) return;
         const delId = btn.dataset.delEv;
         if (!confirm('이 경기 기록을 삭제할까요?')) return;
-        await runDelete(async remove => {
-          const epoch = authEpoch;
-          await remove('clema_match_events', 'id', delId);
-          if (epoch !== authEpoch) return;
-          await pullAllFromSupabase(epoch);
-          renderEventList();
-        });
+        await runDelete('event', delId, () => renderEventList());
       });
 
       initSupabase();

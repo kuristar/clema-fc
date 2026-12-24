@@ -2760,10 +2760,9 @@
       const W=1080,P=48,C=W-P*2,rowH=66;
       const sections=report.pages[pageIndex];
       if(!sections)throw new Error('이미지 페이지가 없습니다.');
-      const isAttendance=report.mode==='attendance';
       const sectionBlock=s=>100+Math.max(s.rows.length,1)*rowH+18;
       const bodyY=report.search?286:252;
-      const H=bodyY+sections.reduce((h,s)=>h+sectionBlock(s),0)+124;
+      const H=bodyY+sections.reduce((h,s)=>h+sectionBlock(s),0)+48;
       const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
       const ctx=canvas.getContext('2d');
       if(!ctx)throw new Error('이미지 생성 기능을 사용할 수 없습니다.');
@@ -2838,14 +2837,7 @@
         y+=18;
       }
       rect(P,y+2,C,1,palette.line);
-      if(isAttendance){
-        text('출석률 = 출석 일수 ÷ 출석 기록이 있는 전체 일수 × 100',P,y+29,23,palette.muted,500,'left',C);
-        text('귀가 처리된 출석은 포함 · 날짜별 기록은 표시하지 않음',P,y+61,22,palette.muted,500,'left',C);
-      }else{
-        text('승률 = 승리 경기 ÷ 집계 경기 × 100 · 무승부 포함 · — 집계 경기 없음',P,y+29,23,palette.muted,500,'left',C);
-        text('연결된 확정 출전 기준 · 복수 포메이션 별도 집계 · 미연결 쿼터 '+report.unlinkedQuarters+'개',P,y+61,22,palette.muted,500,'left',C);
-      }
-      text('FC CLEMA  ·  EST. 1999',W-P,y+99,20,palette.muted,500,'right');
+      text('FC CLEMA  ·  EST. 1999',W-P,y+26,20,palette.muted,500,'right');
       return canvas;
     }
 
@@ -3054,8 +3046,8 @@
         return {...m,lines,formationLines,topH,h:topH+formationLines.length*36+26};
       });
       const formationNotes=[];
-      if (report.unlinkedFormations) formationNotes.push({title:'경기 미연결 쿼터 (승패 미배정)',lines:wrap(report.unlinkedFormations,content-48,26,600)});
-      if (report.invalidFormationGroups) formationNotes.push({title:'출전 연결 확인 필요',lines:wrap(report.invalidFormationGroups+'개 쿼터의 기록 또는 경기일이 일치하지 않습니다.',content-48,26,600)});
+      if (report.unlinkedFormations) formationNotes.push({title:'미연결 쿼터',lines:wrap(report.unlinkedFormations,content-48,26,600)});
+      if (report.invalidFormationGroups) formationNotes.push({title:'출전 연결 확인 필요',lines:wrap('미확인 쿼터 '+report.invalidFormationGroups+'개',content-48,26,600)});
       const notesH=formationNotes.reduce((n,r)=>n+64+r.lines.length*36+12,0);
       const pointRows=report.points.map(p=>{
         const lines=wrap(p.name,550,31,700);
@@ -3134,7 +3126,7 @@
         y+=h+12;
       }
       y+=10;txt('공격포인트',P,y+26,36,'#f8fafc',800);
-      txt('등록된 득점 · 도움 기준',W-P,y+26,23,'#94a3b8',500,'right');y+=66;
+      y+=66;
       if(!pointRows.length){txt('등록된 득점·도움 기록이 없습니다.',P,y+30,29,'#94a3b8',500);y+=72;}
       for(const p of pointRows){
         rect(P,y,content,p.h,'#1d2939',12);
@@ -3179,7 +3171,7 @@
       if(!report){status.textContent='해당 날짜에 등록된 경기 결과가 없습니다.';return;}
       status.textContent='이미지 생성 중...';
       try {
-        const fontText = ['끌레마 경기 결과 출석 득점 실점 승 무 패 공격포인트 선수 골 도움 포메이션 출전 연결 없음 미연결 쿼터 승패 미배정 확인 필요 개 기록 일치하지 않습니다 참석자 명단 총 명 용병 이름 미확인 출석 처리된 참석자가 없습니다 미기록',
+        const fontText = ['끌레마 경기 결과 출석 득점 실점 승 무 패 공격포인트 선수 골 도움 포메이션 출전 연결 없음 미연결 쿼터 확인 필요 미확인 개 참석자 명단 총 명 용병 이름 미확인 출석 처리된 참석자가 없습니다 미기록',
           ...report.matches.map(m=>m.opponent),...report.points.map(p=>p.name),...report.attendees.map(p=>p.name)].join(' ');
         const fontReady = document.fonts?.load ?
           Promise.race([document.fonts.load('700 32px "Noto Sans KR"',fontText).catch(()=>{}), new Promise(resolve=>setTimeout(resolve,1800))]) : Promise.resolve();
@@ -3592,7 +3584,7 @@
     // 화면과 같은 정렬 및 숫자 포맷으로 전체 선수 표를 로컬 Canvas에 그린다.
     // 출석/개인 연락처 등 능력치 표에 없는 정보는 내보내지 않는다.
     function drawAbilityOverviewImage(players, date) {
-      const W=1440, P=40, headerY=194, headerH=62, bodyY=headerY+headerH, footerH=100;
+      const W=1440, P=40, headerY=194, headerH=62, bodyY=headerY+headerH, footerH=58;
       const columns=abilityOverviewColumns();
       const widths=columns.map(({key})=>key==='name'?280:key==='total'||key==='average'?155:110);
       const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
@@ -3650,8 +3642,7 @@
         });
         rect(P,y+h-1,W-2*P,1,'#334155');y+=h;
       });
-      txt('총점: GK 제외 6개 항목 합계 (60점 만점)    평균: 총점 ÷ 6 (10점 만점)',P,y+36,24,'#cbd5e1',500);
-      txt('BAL: 볼 컨트롤  ·  GK: 골키퍼  ·  평균은 소수점 첫째 자리까지 표시',P,y+69,22,'#94a3b8',500);
+      txt('총점 60점 · 평균 10점 만점 (GK 제외)',P,y+29,24,'#94a3b8',500);
       return canvas;
     }
 

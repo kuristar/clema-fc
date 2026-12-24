@@ -152,6 +152,10 @@
     #abilityImageDialog[open] { display:flex; flex-direction:column; }
     #abilityImageDialog::backdrop { background: rgba(0,0,0,.75); }
     #abilityImageScroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+    #seasonStatsImageDialog { width:min(94vw,660px); max-height:92vh; max-height:92dvh; margin:auto; padding:0; border:1px solid #334155; border-radius:16px; color:#f8fafc; background:#0f172a; overflow:hidden; }
+    #seasonStatsImageDialog[open] { display:flex; flex-direction:column; }
+    #seasonStatsImageDialog::backdrop { background:rgba(0,0,0,.75); }
+    #seasonImageScroll { min-height:0; overflow:auto; overscroll-behavior:contain; }
     .ability-overview-table tbody tr:last-child td { border-bottom: 0; }
     .ability-overview-table td { padding: 8px 2px; color: #f1f5f9; font-variant-numeric: tabular-nums; font-weight: 700; }
     .ability-overview-table td:first-child { padding: 4px 8px; }
@@ -386,6 +390,10 @@
 
     <!-- 2. 출석 현황 탭 -->
     <div id="attendanceView" class="hidden space-y-4">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <h2 class="text-sm font-extrabold text-white">출석 현황</h2>
+        <button id="openAttendanceRateImageBtn" type="button" class="px-3 py-2 rounded-xl bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold whitespace-nowrap">출석률 이미지 저장·공유</button>
+      </div>
       <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
           <input id="attendanceDateInput" type="date" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
@@ -425,13 +433,21 @@
     <!-- 승률 분석: 확정 출전과 경기 결과가 연결된 실제 경기 기준 -->
     <div id="winRatesView" class="hidden space-y-4">
       <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-        <h2 class="text-base font-extrabold text-white">승률 분석</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-white">승률 분석</h2>
+          <button id="openWinRateImageBtn" type="button" class="px-3 py-2 rounded-xl bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold whitespace-nowrap">이미지 저장·공유</button>
+        </div>
         <div id="winRateSummary" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
         <p id="winRateCoverageNote" class="text-xs text-amber-300 leading-relaxed"></p>
         <p class="text-[11px] text-slate-400 leading-relaxed">승률 = 승리한 경기 수 ÷ 집계 경기 수 × 100. 무승부 포함, 미연결·불일치 기록은 제외됩니다. 포메이션과 출전자는 연결된 쿼터에 한해 확인되므로 실제 출전 쿼터를 모두 연결해야 합니다.</p>
       </section>
       <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-        <h2 class="text-sm font-extrabold text-white">포메이션별 전적 및 승률</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-extrabold text-white">포메이션별 전적 및 승률</h2>
+          <select id="formationWinRateSortSelect" aria-label="포메이션 승률 정렬" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="rate" selected>승률 높은 순</option><option value="rate_asc">승률 낮은 순</option><option value="played">경기 수 순</option><option value="wins">승리순</option><option value="formation">포메이션 기본순</option>
+          </select>
+        </div>
         <div class="win-rate-scroll">
           <table class="win-rate-table min-w-[530px]">
             <thead><tr><th class="text-left" scope="col">포메이션</th><th scope="col">경기</th><th scope="col">승</th><th scope="col">무</th><th scope="col">패</th><th scope="col">득점 : 실점</th><th scope="col">승률</th></tr></thead>
@@ -447,7 +463,7 @@
         <div class="flex flex-wrap gap-2">
           <input id="winRateSearchInput" type="search" autocomplete="off" aria-label="선수 검색" placeholder="선수 이름 검색" class="flex-1 min-w-[150px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"/>
           <select id="winRateSortSelect" aria-label="선수 승률 정렬" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
-            <option value="played">출전 경기순</option><option value="rate">승률순</option><option value="wins">승리순</option><option value="name">이름순</option>
+            <option value="rate" selected>승률 높은 순</option><option value="rate_asc">승률 낮은 순</option><option value="played">출전 경기순</option><option value="wins">승리순</option><option value="name">이름순</option>
           </select>
         </div>
         <div class="win-rate-scroll">
@@ -667,6 +683,37 @@
     </div>
     <footer class="p-3 border-t border-slate-700 shrink-0">
       <button id="saveAbilityImageBtn" type="button" disabled class="w-full rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold disabled:opacity-40">PNG 저장</button>
+    </footer>
+  </dialog>
+
+  <dialog id="seasonStatsImageDialog" aria-labelledby="seasonStatsImageTitle">
+    <header class="p-4 border-b border-slate-700 shrink-0 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="seasonStatsImageTitle" class="font-bold text-white">시즌 통계 이미지</h2>
+        <button id="closeSeasonStatsImageBtn" type="button" aria-label="닫기" class="rounded-lg bg-slate-800 px-3 py-1.5">×</button>
+      </div>
+      <div id="seasonImageScopeRow" class="flex flex-wrap items-center gap-2">
+        <label for="seasonImageScope" class="text-xs text-slate-300">포함할 항목</label>
+        <select id="seasonImageScope" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+          <option value="all">전체 (포메이션별 + 선수별)</option><option value="formation">포메이션별</option><option value="player">선수별</option>
+        </select>
+        <p class="w-full text-[11px] text-slate-400">현재 정렬과 선수 검색 조건을 반영합니다.</p>
+      </div>
+      <p id="seasonStatsImageStatus" class="text-xs text-slate-300" aria-live="polite"></p>
+    </header>
+    <div id="seasonImageScroll" class="flex-1 p-3">
+      <img id="seasonStatsImagePreview" hidden alt="시즌 통계 공유 이미지" class="w-full rounded-lg border border-slate-700"/>
+    </div>
+    <footer class="p-3 border-t border-slate-700 shrink-0 space-y-2">
+      <div id="seasonImagePageControls" hidden class="flex items-center justify-between gap-2">
+        <button id="seasonImagePrevBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-bold disabled:opacity-40">이전 이미지</button>
+        <span id="seasonImagePageNumber" class="text-xs text-slate-300"></span>
+        <button id="seasonImageNextBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-bold disabled:opacity-40">다음 이미지</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="saveSeasonStatsImageBtn" type="button" disabled class="flex-1 rounded-xl bg-slate-700 px-3 py-2.5 text-sm font-bold disabled:opacity-40">PNG 저장</button>
+        <button id="shareSeasonStatsImageBtn" type="button" disabled class="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold disabled:opacity-40">공유하기</button>
+      </div>
     </footer>
   </dialog>
 
@@ -1228,9 +1275,10 @@
       document.getElementById('memberRoleFilter').value = 'all';
       document.getElementById('memberRosterFilter').value = 'all';
       document.getElementById('winRateSearchInput').value = '';
-      document.getElementById('winRateSortSelect').value = 'played';
+      document.getElementById('winRateSortSelect').value = 'rate';
+      document.getElementById('formationWinRateSortSelect').value = 'rate';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
-      [closeQuarterDelete, closeAbilityImage, closeMemberProfile, closeMatchReport, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      [closeQuarterDelete, closeAbilityImage, closeMemberProfile, closeMatchReport, closeSeasonStatsImage, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle', 'arrivalDepartureInfo'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
@@ -2579,13 +2627,34 @@
       return rate===null?'—':rate.toFixed(1)+'%';
     }
 
+    function sortWinRateRows(rows,sort,kind) {
+      const name=(a,b)=>String(a.name||a.label).localeCompare(String(b.name||b.label),'ko')||String(a.id||a.key).localeCompare(String(b.id||b.key));
+      return rows.slice().sort((a,b)=>{
+        if(sort==='formation' && kind==='formation')return 0;
+        if(sort==='name')return name(a,b);
+        if(sort==='rate'||sort==='rate_asc'){
+          const ra=winRateValue(a),rb=winRateValue(b);
+          if(ra===null||rb===null)return ra===rb?name(a,b):ra===null?1:-1;
+          return (sort==='rate'?rb-ra:ra-rb)||b.played-a.played||name(a,b);
+        }
+        if(sort==='wins')return b.wins-a.wins||b.played-a.played||name(a,b);
+        return b.played-a.played||b.wins-a.wins||name(a,b);
+      });
+    }
+
+    function getWinRateDisplayRows(stats) {
+      const search=document.getElementById('winRateSearchInput').value.trim();
+      const query=search.toLocaleLowerCase('ko');
+      const players=stats.playerRows.filter(r=>!query||[r.name,r.pos,r.isMercenary?'용병':'회원'].some(v=>String(v??'').toLocaleLowerCase('ko').includes(query)));
+      return {search,formations:sortWinRateRows(stats.formationRows,document.getElementById('formationWinRateSortSelect').value||'rate','formation'),
+        players:sortWinRateRows(players,document.getElementById('winRateSortSelect').value||'rate','player')};
+    }
+
     function renderWinRates(stats = buildWinRateStats()) {
       const summary=document.getElementById('winRateSummary');
       const fb=document.getElementById('formationWinRateBody');
       const pb=document.getElementById('playerWinRateBody');
-      const filter=document.getElementById('winRateSearchInput');
-      const sort=document.getElementById('winRateSortSelect').value||'played';
-      const search=filter.value.trim().toLocaleLowerCase('ko');
+      const {formations,players:rows}=getWinRateDisplayRows(stats);
       const cards=[
         ['등록 경기',stats.total,'경기','text-white'],
         ['승률 집계',stats.included,'경기','text-emerald-300'],
@@ -2601,18 +2670,10 @@
         <div class="bg-emerald-500" style="width:${r.wins/r.played*100}%"></div><div class="bg-slate-500" style="width:${r.draws/r.played*100}%"></div><div class="bg-rose-500" style="width:${r.losses/r.played*100}%"></div></div>`:'';
       const countCells=r=>`<td>${r.played}</td><td class="text-emerald-300">${r.wins}</td><td class="text-slate-300">${r.draws}</td><td class="text-rose-300">${r.losses}</td>`;
       const rateCell=r=>`<td class="font-bold ${r.played?'text-emerald-300':'text-slate-500'}">${formatWinRate(r)}${bar(r)}</td>`;
-      fb.innerHTML=stats.formationRows.map(r=>`<tr>
+      fb.innerHTML=formations.map(r=>`<tr>
         <th scope="row" class="text-left font-bold text-white">${escapeHtml(r.label)}</th>${countCells(r)}
         <td>${r.goalsFor} : ${r.goalsAgainst}</td>${rateCell(r)}
       </tr>`).join('');
-      const cmpName=(a,b)=>a.name.localeCompare(b.name,'ko')||a.id.localeCompare(b.id);
-      const rows=stats.playerRows.filter(r=>!search||[r.name,r.pos,r.isMercenary?'용병':'회원'].some(v=>String(v??'').toLocaleLowerCase('ko').includes(search)));
-      rows.sort((a,b)=>{
-        if(sort==='name')return cmpName(a,b);
-        if(sort==='rate')return (winRateValue(b)??-1)-(winRateValue(a)??-1)||b.played-a.played||cmpName(a,b);
-        if(sort==='wins')return b.wins-a.wins||b.played-a.played||cmpName(a,b);
-        return b.played-a.played||b.wins-a.wins||cmpName(a,b);
-      });
       document.getElementById('playerWinRateCount').textContent=`${rows.length}명`;
       pb.innerHTML=rows.map(r=>`<tr>
         <th scope="row" class="text-left"><button type="button" data-winrate-player="${escapeHtml(r.id)}" class="text-white font-bold hover:text-emerald-300 text-left">${escapeHtml(r.name)}</button><span class="block text-[10px] font-normal text-slate-400">${escapeHtml(r.pos)}${r.isMercenary?' · 용병':''}</span></th>
@@ -2620,6 +2681,280 @@
       </tr>`).join('')||'<tr><td colspan="6" class="text-slate-400">조회된 선수가 없습니다.</td></tr>';
     }
 
+
+    // 기존 출석현황과 동일하게, 기록이 있는 고유 날짜를 분모로 계산한다.
+    function buildAttendanceRateStats(year = activeSeasonYear, target = state) {
+      const logs=target.attendanceLogs.filter(l=>isInSeason(l.matchDate,year));
+      const dates=new Set(logs.map(l=>l.matchDate));
+      const byPlayer=new Map();
+      for (const log of logs) {
+        if (!byPlayer.has(log.playerId)) byPlayer.set(log.playerId,new Map());
+        const byDate=byPlayer.get(log.playerId);
+        if (!byDate.has(log.matchDate)) byDate.set(log.matchDate,!!log.status);
+      }
+      const rows=target.players.map(p=>{
+        const attended=[...(byPlayer.get(p.id)?.values()||[])].filter(Boolean).length;
+        return {id:p.id,name:p.name,pos:p.pos,isMercenary:!!p.isMercenary,attended,
+          total:dates.size,rate:dates.size?Math.round(attended/dates.size*100):null};
+      }).sort((a,b)=>b.attended-a.attended||a.name.localeCompare(b.name,'ko')||a.id.localeCompare(b.id));
+      return {totalDates:dates.size,rows};
+    }
+
+    // 한 이미지가 지나치게 길어지는 모바일 환경을 위해 최대 35행씩 분할한다.
+    function paginateStatsSections(sections, maxRows = 35) {
+      const pages=[];let page=[],used=0;
+      const flush=()=>{if(page.length)pages.push(page);page=[];used=0;};
+      for(const section of sections) {
+        if(!section.rows.length){
+          if(used===maxRows)flush();
+          page.push({...section,rows:[]});used++;continue;
+        }
+        for(let offset=0;offset<section.rows.length;){
+          if(used===maxRows)flush();
+          const rows=section.rows.slice(offset,offset+maxRows-used);
+          page.push({...section,rows,continued:offset>0});
+          used+=rows.length;offset+=rows.length;
+        }
+      }
+      flush();
+      return pages;
+    }
+
+    function buildSeasonStatsImageData(mode,scope='all',year=activeSeasonYear,target=state) {
+      const season=year?year+'년 시즌':'전체 시즌';
+      if(mode==='attendance'){
+        const stats=buildAttendanceRateStats(year,target);
+        if(!stats.totalDates || !stats.rows.length)return null;
+        return {mode,season,year,title:'선수별 출석률',fileLabel:'출석률',search:'',
+          cards:[['총 출석일',stats.totalDates+'일'],['집계 선수',stats.rows.length+'명']],
+          pages:paginateStatsSections([{kind:'attendance',label:'선수별 출석률 · 높은 순',rows:stats.rows}])};
+      }
+      const stats=buildWinRateStats(year,target);
+      const {formations,players,search}=getWinRateDisplayRows(stats);
+      const sections=[];
+      if(scope!=='player') sections.push({kind:'formation',label:'포메이션별 승률',rows:formations});
+      if(scope!=='formation')sections.push({kind:'player',label:'선수별 출전 승률',rows:players});
+      const title=scope==='formation'?'포메이션별 승률':scope==='player'?'선수별 승률':'승률 분석';
+      return {mode,season,year,title,fileLabel:title.replaceAll(' ','_'),search:scope==='formation'?'':search,
+        cards:[['등록 경기',stats.total+'경기'],['승률 집계',stats.included+'경기'],
+          ['미연결 경기',stats.unlinked+'경기'],['확인 필요',stats.invalid+'경기']],
+        unlinkedQuarters:stats.unlinkedQuarters,pages:paginateStatsSections(sections)};
+    }
+
+    // 실제 화면에 표시되는 집계값만 사용하고 연락처, 생년, 능력치 등의 정보는 내보내지 않는다.
+    function drawSeasonStatsImage(report,logo,pageIndex=0) {
+      const W=1080,P=48,C=W-P*2,rowH=66;
+      const sections=report.pages[pageIndex];
+      if(!sections)throw new Error('이미지 페이지가 없습니다.');
+      const isAttendance=report.mode==='attendance';
+      const sectionBlock=s=>100+Math.max(s.rows.length,1)*rowH+18;
+      const bodyY=report.search?286:252;
+      const H=bodyY+sections.reduce((h,s)=>h+sectionBlock(s),0)+124;
+      const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)throw new Error('이미지 생성 기능을 사용할 수 없습니다.');
+      const palette={bg:'#0b1117',panel:'#142030',panel2:'#101a27',line:'#28384b',muted:'#a1afc1',
+        white:'#f8fafc',accent:'#34d399',orange:'#fbbf24',rose:'#fda4af',track:'#334155'};
+      function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
+      function text(value,x,y,size=26,color=palette.white,weight=700,align='left',maxWidth=null){
+        ctx.font=weight+' '+size+'px "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif';
+        ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';
+        if(maxWidth!==null)ctx.fillText(String(value),x,y,maxWidth);
+        else ctx.fillText(String(value),x,y);
+      }
+      rect(0,0,W,H,palette.bg);
+      rect(P,34,6,113,palette.accent);
+      if(logo)ctx.drawImage(logo,P+22,43,82,82);
+      const titleX=logo?P+124:P+22;
+      text('끌레마 FC  ·  '+report.season,titleX,54,28,palette.accent,800,'left', W-P-titleX);
+      text(report.title,titleX,108,46,palette.white,900,'left',W-P-titleX);
+      if(report.pages.length>1)text((pageIndex+1)+' / '+report.pages.length,W-P,34,21,palette.muted,600,'right');
+      const cardGap=12,cardW=(C-(report.cards.length-1)*cardGap)/report.cards.length;
+      report.cards.forEach(([label,value],i)=>{
+        const x=P+i*(cardW+cardGap);
+        rect(x,166,cardW,70,palette.panel);
+        text(label,x+15,187,20,palette.muted,600,'left',cardW-30);
+        text(value,x+15,217,29,i===1?palette.accent:palette.white,800,'left',cardW-30);
+      });
+      if(report.search)text('선수 검색: '+report.search,P,259,24,palette.muted,600,'left',C);
+      let y=bodyY;
+      for(const section of sections){
+        const attendance=section.kind==='attendance',formation=section.kind==='formation';
+        text(section.label+(section.continued?' (계속)':''),P,y+23,32,palette.white,800,'left',C);
+        y+=48;
+        rect(P,y,C,52,'#223249');
+        const nameX=P+14;
+        text(formation?'포메이션':'선수',nameX,y+26,22,palette.muted,700);
+        if(attendance){
+          text('출석률',P+300,y+26,22,palette.muted,700);
+          text('출석 / 전체',P+810,y+26,22,palette.muted,700,'center');
+        }else{
+          [ ['경기',P+287],['승',P+365],['무',P+443],['패',P+521] ].forEach(([label,x])=>text(label,x,y+26,22,palette.muted,700,'center'));
+          if(formation)text('득 : 실',P+620,y+26,22,palette.muted,700,'center');
+          text('승률',W-P-14,y+26,22,palette.muted,700,'right');
+        }
+        y+=52;
+        if(!section.rows.length){
+          rect(P,y,C,rowH,palette.panel2);
+          text('조회된 선수가 없습니다.',P+16,y+rowH/2,25,palette.muted,600);y+=rowH;
+        }
+        section.rows.forEach((r,i)=>{
+          const cy=y+rowH/2;
+          rect(P,y,C,rowH,i%2===0?palette.panel2:palette.panel);
+          const name=formation?r.label:r.name+(r.isMercenary?' · 용병':'');
+          text(name,nameX,cy,28,palette.white,800,'left',attendance?260:234);
+          if(attendance){
+            const x=P+300,trackW=410,barH=15;
+            rect(x,cy-barH/2,trackW,barH,palette.track);
+            if(r.attended)rect(x,cy-barH/2,trackW*r.attended/r.total,barH,palette.accent);
+            text(r.attended+' / '+r.total,P+810,cy,25,palette.muted,600,'center',110);
+            text(r.rate+'%',W-P-14,cy,30,palette.accent,800,'right',92);
+          }else{
+            [[r.played,P+287,palette.white],[r.wins,P+365,palette.accent],
+              [r.draws,P+443,palette.muted],[r.losses,P+521,palette.rose]].forEach(([n,x,color])=>text(n,x,cy,27,color,700,'center',72));
+            if(formation)text(r.goalsFor+' : '+r.goalsAgainst,P+620,cy,24,palette.white,700,'center',111);
+            const x=P+(formation?685:600),trackW= formation?160:245;
+            rect(x,cy-6,trackW,12,palette.track);
+            if(r.played && r.wins)rect(x,cy-6,trackW*r.wins/r.played,12,palette.accent);
+            text(formatWinRate(r),W-P-14,cy,27,r.played?palette.accent:palette.muted,800,'right',110);
+          }
+          rect(P,y+rowH-1,C,1,palette.line);
+          y+=rowH;
+        });
+        y+=18;
+      }
+      rect(P,y+2,C,1,palette.line);
+      if(isAttendance){
+        text('출석률 = 출석 일수 ÷ 출석 기록이 있는 전체 일수 × 100',P,y+29,23,palette.muted,500,'left',C);
+        text('귀가 처리된 출석은 포함 · 날짜별 기록은 표시하지 않음',P,y+61,22,palette.muted,500,'left',C);
+      }else{
+        text('승률 = 승리 경기 ÷ 집계 경기 × 100 · 무승부 포함 · — 집계 경기 없음',P,y+29,23,palette.muted,500,'left',C);
+        text('연결된 확정 출전 기준 · 복수 포메이션 별도 집계 · 미연결 쿼터 '+report.unlinkedQuarters+'개',P,y+61,22,palette.muted,500,'left',C);
+      }
+      text('FC CLEMA  ·  EST. 1999',W-P,y+99,20,palette.muted,500,'right');
+      return canvas;
+    }
+
+    let seasonImageMode='attendance',seasonImageSnapshot=null,seasonImageLogo=null,seasonImagePage=0;
+    let seasonImageToken=0,seasonImageUrl=null,seasonImageBlob=null,seasonImageFilename='';
+    function releaseSeasonStatsImage() {
+      if(seasonImageUrl)URL.revokeObjectURL(seasonImageUrl);
+      seasonImageUrl=null;seasonImageBlob=null;seasonImageFilename='';
+      const img=document.getElementById('seasonStatsImagePreview');
+      img.hidden=true;img.removeAttribute('src');
+      document.getElementById('saveSeasonStatsImageBtn').disabled=true;
+      document.getElementById('shareSeasonStatsImageBtn').disabled=true;
+    }
+    function updateSeasonStatsImagePages() {
+      const total=seasonImageSnapshot?.pages.length||0;
+      document.getElementById('seasonImagePageControls').hidden=total<=1;
+      document.getElementById('seasonImagePageNumber').textContent=total?(seasonImagePage+1)+' / '+total:'';
+      document.getElementById('seasonImagePrevBtn').disabled=seasonImagePage<=0;
+      document.getElementById('seasonImageNextBtn').disabled=seasonImagePage>=total-1;
+    }
+    function closeSeasonStatsImage() {
+      seasonImageToken++;
+      releaseSeasonStatsImage();
+      seasonImageSnapshot=null;seasonImageLogo=null;seasonImagePage=0;
+      updateSeasonStatsImagePages();
+      document.getElementById('seasonStatsImageStatus').textContent='';
+      const dialog=document.getElementById('seasonStatsImageDialog');
+      if(dialog.open)dialog.close();
+    }
+    function seasonStatsImageIsCurrent(token,epoch) {
+      return token===seasonImageToken && epoch===authEpoch && isSupabaseConnected &&
+        document.getElementById('seasonStatsImageDialog').open;
+    }
+    async function prepareSeasonStatsImage() {
+      const token=++seasonImageToken,epoch=authEpoch;
+      releaseSeasonStatsImage();
+      seasonImageSnapshot=null;seasonImageLogo=null;seasonImagePage=0;updateSeasonStatsImagePages();
+      const status=document.getElementById('seasonStatsImageStatus');
+      status.textContent='기록 확인 중...';
+      try{
+        await writeQueue;
+        if(!seasonStatsImageIsCurrent(token,epoch))return;
+        if(syncFailed){status.textContent='저장되지 않은 변경사항이 있습니다. 새로고침 후 다시 시도하세요.';return;}
+        const scope=document.getElementById('seasonImageScope').value;
+        const report=buildSeasonStatsImageData(seasonImageMode,scope,activeSeasonYear);
+        if(!report || !report.pages.length){status.textContent='선택한 시즌에 출석 기록 또는 등록 선수가 없습니다.';return;}
+        status.textContent='이미지 생성 중...';
+        const fontText=['끌레마 FC 시즌 승률 분석 선수별 출석률 포메이션 경기 승 무 패 득점 실점 전체 출석 확인 복수 미연결 용병 높은 순',
+          report.search,...report.pages.flatMap(page=>page.flatMap(section=>section.rows.map(row=>row.name||row.label)))].join(' ');
+        const fontReady=document.fonts?.load?Promise.race([document.fonts.load('700 28px "Noto Sans KR"',fontText).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))]):Promise.resolve();
+        const [logo]=await Promise.all([Promise.race([reportLogo(),new Promise(resolve=>setTimeout(()=>resolve(null),1800))]),fontReady]);
+        if(!seasonStatsImageIsCurrent(token,epoch))return;
+        seasonImageSnapshot=report;seasonImageLogo=logo;seasonImagePage=0;
+        updateSeasonStatsImagePages();
+        await renderSeasonStatsImagePage();
+      }catch(err){
+        if(!seasonStatsImageIsCurrent(token,epoch))return;
+        console.error('[season stats image]',err);status.textContent='이미지를 생성하지 못했습니다. 다시 시도해 주세요.';
+      }
+    }
+    async function renderSeasonStatsImagePage() {
+      if(!seasonImageSnapshot)return;
+      const token=++seasonImageToken,epoch=authEpoch;
+      const report=seasonImageSnapshot,page=seasonImagePage;
+      releaseSeasonStatsImage();updateSeasonStatsImagePages();
+      const status=document.getElementById('seasonStatsImageStatus');
+      status.textContent='이미지 생성 중...';
+      try{
+        if(!seasonStatsImageIsCurrent(token,epoch))return;
+        const canvas=drawSeasonStatsImage(report,seasonImageLogo,page);
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        if(!seasonStatsImageIsCurrent(token,epoch))return;
+        if(!blob)throw Error('PNG 이미지 생성 실패');
+        seasonImageBlob=blob;seasonImageUrl=URL.createObjectURL(blob);
+        const suffix=report.pages.length>1?'_'+(page+1)+'of'+report.pages.length:'';
+        seasonImageFilename='끌레마FC_'+report.fileLabel+'_'+(report.year||'전체시즌')+suffix+'.png';
+        const img=document.getElementById('seasonStatsImagePreview');
+        img.src=seasonImageUrl;img.hidden=false;img.alt=report.title+' 공유 이미지 '+(page+1)+'페이지';
+        document.getElementById('seasonImageScroll').scrollTop=0;
+        document.getElementById('saveSeasonStatsImageBtn').disabled=false;
+        let canShare=false;
+        try{const file=new File([blob],seasonImageFilename,{type:'image/png'});
+          canShare=typeof navigator.share==='function' && !!navigator.canShare?.({files:[file]});}catch{}
+        document.getElementById('shareSeasonStatsImageBtn').disabled=!canShare;
+        status.textContent=report.season+' · '+(report.pages.length>1?'현재 페이지 '+(page+1)+' / '+report.pages.length+' · ':'')+
+          (canShare?'PNG 저장 또는 공유하세요.':'PNG 저장 후 채팅방에 첨부하세요.');
+      }catch(err){
+        if(!seasonStatsImageIsCurrent(token,epoch))return;
+        releaseSeasonStatsImage();console.error('[season stats image page]',err);
+        status.textContent='이미지 생성에 실패했습니다. 다시 시도해 주세요.';
+      }
+    }
+    function openSeasonStatsImage(mode) {
+      if(!isSupabaseConnected||exclusiveBusy)return;
+      seasonImageMode=mode;
+      document.getElementById('seasonStatsImageTitle').textContent=mode==='attendance'?'출석률 이미지':'승률 분석 이미지';
+      document.getElementById('seasonImageScopeRow').hidden=mode==='attendance';
+      document.getElementById('seasonImageScope').value='all';
+      const dialog=document.getElementById('seasonStatsImageDialog');
+      if(!dialog.open)dialog.showModal();
+      prepareSeasonStatsImage();
+    }
+    function changeSeasonStatsImagePage(delta) {
+      if(!seasonImageSnapshot)return;
+      const next=seasonImagePage+delta;
+      if(next<0 || next>=seasonImageSnapshot.pages.length)return;
+      seasonImagePage=next;renderSeasonStatsImagePage();
+    }
+    function saveSeasonStatsImage() {
+      if(!isSupabaseConnected||!seasonImageBlob||!seasonImageUrl)return;
+      const a=document.createElement('a');a.href=seasonImageUrl;a.download=seasonImageFilename;
+      document.body.appendChild(a);a.click();a.remove();
+    }
+    async function shareSeasonStatsImage() {
+      if(!isSupabaseConnected||!seasonImageBlob)return;
+      try{
+        const file=new File([seasonImageBlob],seasonImageFilename,{type:'image/png'});
+        if(typeof navigator.share!=='function'||!navigator.canShare?.({files:[file]})){
+          showToast('PNG 저장 후 공유해 주세요.','info');return;
+        }
+        await navigator.share({files:[file],title:'끌레마 FC '+seasonImageSnapshot.title});
+      }catch(err){if(err.name!=='AbortError')showToast('공유 실패: PNG 저장 후 직접 첨부해 주세요.','warn');}
+    }
 
     function formatFormationGroups(groups) {
       return (groups||[]).map(g=>g.label+' '+g.formation).join(' · ');
@@ -4210,6 +4545,16 @@
       document.getElementById('navWinRatesBtn').addEventListener('click',()=>switchMainTab('winrates'));
       document.getElementById('winRateSearchInput').addEventListener('input',()=>renderWinRates());
       document.getElementById('winRateSortSelect').addEventListener('change',()=>renderWinRates());
+      document.getElementById('formationWinRateSortSelect').addEventListener('change',()=>renderWinRates());
+      document.getElementById('openWinRateImageBtn').addEventListener('click',()=>openSeasonStatsImage('winrate'));
+      document.getElementById('openAttendanceRateImageBtn').addEventListener('click',()=>openSeasonStatsImage('attendance'));
+      document.getElementById('closeSeasonStatsImageBtn').addEventListener('click',closeSeasonStatsImage);
+      document.getElementById('seasonStatsImageDialog').addEventListener('cancel',e=>{e.preventDefault();closeSeasonStatsImage();});
+      document.getElementById('seasonImageScope').addEventListener('change',prepareSeasonStatsImage);
+      document.getElementById('seasonImagePrevBtn').addEventListener('click',()=>changeSeasonStatsImagePage(-1));
+      document.getElementById('seasonImageNextBtn').addEventListener('click',()=>changeSeasonStatsImagePage(1));
+      document.getElementById('saveSeasonStatsImageBtn').addEventListener('click',saveSeasonStatsImage);
+      document.getElementById('shareSeasonStatsImageBtn').addEventListener('click',shareSeasonStatsImage);
       document.getElementById('playerWinRateBody').addEventListener('click',e=>{
         const btn=e.target.closest('button[data-winrate-player]');
         if(btn)openPlayerRecords(btn.dataset.winratePlayer);

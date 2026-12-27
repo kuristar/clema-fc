@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="끌레마 FC" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0"></script>
+  <script id="supabaseLibraryScript" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
@@ -234,6 +234,7 @@
           class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-left text-base text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         <p id="authErrorMsg" class="hidden text-xs font-semibold text-rose-400 text-center">로그인에 실패했습니다.</p>
         <button id="authSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-lg transition">로그인</button>
+        <button id="authRetryBtn" type="button" hidden class="w-full py-3 rounded-xl bg-slate-800 border border-slate-600 text-white text-sm font-bold">다시 연결</button>
       </form>
       <button id="installGateBtn" type="button" class="app-install-btn w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-2">
         <svg aria-hidden="true" class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M12 7v8m-4-4 4 4 4-4m-6 5h4"/></svg>
@@ -1126,6 +1127,7 @@
       return {
         players: [],
         statsScale: STAT_MAX,
+        operationDate: null,
         formation: '4-2-3-1',
         quarter: 1,
         ourPlayerLimit: 11,
@@ -1157,6 +1159,7 @@
     let activeUserId = null;
     let activeStaffRole = null;
     let authEpoch = 0;
+    let authBusy = false;
     let writeQueue = Promise.resolve(true);
     let syncFailed = false;
     let currentRevision = null;
@@ -1217,7 +1220,9 @@
     }
 
     function setAuthBusy(busy) {
+      authBusy = busy;
       const btn = document.getElementById('authSubmitBtn');
+      document.getElementById('authRetryBtn').disabled = busy;
       btn.disabled = busy;
       btn.textContent = busy ? '인증 확인 중...' : '로그인';
       document.getElementById('authEmailInput').disabled = busy;
@@ -1232,6 +1237,7 @@
       document.getElementById('authGateOverlay').classList.remove('hidden');
       document.getElementById('authPasswordInput').value = '';
       document.getElementById('authErrorMsg').classList.add('hidden');
+      document.getElementById('authRetryBtn').hidden = true;
     }
 
     function hideAuthGate() {
@@ -1362,8 +1368,8 @@
         const pageSize = 500;
         for (let offset = 0; ; ) {
           if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
-          const { data, error, count } = await supabaseClient.from(table).select(columns, { count: 'exact' }).order('id').range(offset, offset + pageSize - 1);
-          if (error) throw error;
+          const { data, error, count, status } = await supabaseClient.from(table).select(columns, { count: 'exact' }).order('id').range(offset, offset + pageSize - 1);
+          if (error) throw Object.assign(error,{status});
           if (!data || data.length === 0) break;
           rows.push(...data);
           offset += data.length;
@@ -1381,7 +1387,7 @@
           }
           throw err;
         }),
-        supabaseClient.from('clema_match_state').select('id,formation,quarter,lineup,selected_ids,previous_gk_id,rotation_queue,last_quarter_undo,today_opponents,our_player_limit,ally_slots').eq('id', 1).maybeSingle(),
+        supabaseClient.from('clema_match_state').select('id,formation,quarter,lineup,selected_ids,previous_gk_id,rotation_queue,last_quarter_undo,today_opponents,our_player_limit,ally_slots,operation_date').eq('id', 1).maybeSingle(),
         readRows('clema_attendance_logs', 'id,match_date,player_id,status,checked_in_at,check_in_quarter,check_in_order,checked_out_at,check_out_quarter,departure_effective_quarter').catch(err => {
           if (['42703','PGRST204'].includes(err.code)) {
             throw new Error(/checked_out_at|check_out_quarter|departure_effective_quarter/i.test(err.message || '') ?
@@ -1411,8 +1417,9 @@
         if (msRes.error && /today_opponents/i.test(msRes.error.message || '') && ['42703', 'PGRST204'].includes(msRes.error.code)) {
           throw new Error('Supabase SQL Editor에서 today_opponents_migration.sql을 먼저 실행하세요.');
         }
+        if (msRes.error && /operation_date/i.test(msRes.error.message || '')) throw new Error('Supabase SQL Editor에서 daily_operation_migration.sql을 먼저 실행하세요.');
         if (msRes.error && /our_player_limit|ally_slots/i.test(msRes.error.message || '')) throw new Error('Supabase SQL Editor에서 match_operations_migration.sql을 먼저 실행하세요.');
-        throw firstErr;
+        throw Object.assign(firstErr,{status:msRes.status});
       }
       const remote = createEmptyState();
       remote.players = (pRes.data || []).map(r => {
@@ -1432,6 +1439,7 @@
         };
       });
       if (msRes.data) {
+        remote.operationDate = msRes.data.operation_date || null;
         remote.formation = Object.hasOwn(FORMATIONS, msRes.data.formation) ? msRes.data.formation : '4-2-3-1';
         remote.quarter = msRes.data.quarter || 1;
         remote.ourPlayerLimit = normalizePlayerLimit(msRes.data.our_player_limit);
@@ -1467,34 +1475,62 @@
 
     async function readSyncRevision(epoch = authEpoch) {
       if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
-      const {data,error} = await supabaseClient.from('clema_sync_state').select('revision').eq('id',1).single();
+      const {data,error,status} = await supabaseClient.from('clema_sync_state').select('revision').eq('id',1).single();
       if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
       if (error) {
         if (['42P01','PGRST205','PGRST204'].includes(error.code)) {
           throw new Error('Supabase SQL Editor에서 realtime_sync_migration.sql을 먼저 실행하세요.');
         }
-        throw error;
+        throw Object.assign(error,{status});
       }
       const revision = Number(data?.revision);
       if (data?.revision == null || !Number.isSafeInteger(revision) || revision < 0) throw new Error('동기화 버전 확인 실패');
       return revision;
     }
 
-    // 조회 중 다른 기기가 저장하면 읽은 스냅샷을 버리고 재조회한다.
+    // 서버의 서울 기준 날짜/공용 버전 잠금으로 새 날짜의 상태를 한 번만 초기화한다.
+    async function ensureOperationDay(epoch = authEpoch) {
+      if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
+      const {data,error,status}=await supabaseClient.rpc('clema_ensure_operation_day');
+      if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
+      if (error) {
+        if (error.code==='PGRST202' || error.code==='42883')
+          throw new Error('Supabase SQL Editor에서 daily_operation_migration.sql을 먼저 실행하세요.');
+        throw Object.assign(error,{status});
+      }
+      if (typeof data!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('서버 운영일 확인 실패');
+      return data;
+    }
+
+    // 원격 버전과 운영일이 함께 일치하는 스냅샷만 반영한다.
     async function pullAllFromSupabase(epoch = authEpoch) {
       let remote, revision;
       for (let attempt = 0; attempt < 4; attempt++) {
+        const serverDay = await ensureOperationDay(epoch);
+        if (serverDay !== getTodayISO()) {
+          remote=null;
+          if (attempt<3) continue;
+          throw new Error('기기 날짜가 서버 운영일과 일치하지 않습니다. 날짜 및 시간을 확인하세요.');
+        }
         const before = await readSyncRevision(epoch);
         remote = await readAllFromSupabase(epoch);
         revision = await readSyncRevision(epoch);
-        if (revision === before) break;
+        if (revision === before && remote.operationDate === serverDay && serverDay === getTodayISO()) break;
         remote = null;
       }
       if (!remote || epoch !== authEpoch) throw new Error('최신 데이터 조회 중 변경되었습니다. 다시 시도하세요.');
+      const oldDay=state.operationDate;
       currentRevision = revision;
       remoteDirty = false;
       swapSlotId = null;
       state = remote;
+      if (oldDay && oldDay!==remote.operationDate) {
+        if (activeQuarterRecordsDate===oldDay) activeQuarterRecordsDate=remote.operationDate;
+        if (activeSeasonYear===oldDay.slice(0,4)) activeSeasonYear=remote.operationDate.slice(0,4);
+        const dateInput=document.getElementById('attendanceDateInput');
+        if (dateInput.value===oldDay) dateInput.value=remote.operationDate;
+        setTimerPreset('match',25);
+      }
       syncedAppearances = new Map(remote.appearances.map(row => [row.id, appearanceFingerprint(row)]));
       syncedAttendance = new Map(remote.attendanceLogs.map(row => [row.id, attendanceFingerprint(row)]));
       document.getElementById('formationSelect').value = state.formation;
@@ -1509,8 +1545,10 @@
     async function guardedMutation(action, payload, epoch = authEpoch) {
       if (epoch !== authEpoch || !isSupabaseConnected || syncFailed || currentRevision === null)
         throw new Error('최신 DB 상태를 확인한 후 다시 시도하세요.');
+      if (state.operationDate !== getTodayISO())
+        throw Object.assign(new Error('CLEMA_DAY_CHANGED: 운영일이 변경되었습니다.'),{code:'40001'});
       const {data,error} = await supabaseClient.rpc('clema_guarded_mutation', {
-        p_expected_revision: currentRevision, p_action: action, p_payload: payload
+        p_expected_revision: currentRevision, p_action: action, p_payload: {...payload,operation_date:state.operationDate}
       });
       if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
       if (error) {
@@ -1565,7 +1603,8 @@
       }
       // 편집 폼/선수 선택이 열렸을 때 입력값을 자동 덮지 않는다.
       // 저장 시 서버 버전 검사로 오래된 수정은 거절된다.
-      if (isEditOpen()) {
+      const dayChanged = state.operationDate !== getTodayISO();
+      if (isEditOpen() && !dayChanged) {
         if (remoteDirty) scheduleRemoteRefresh(1500, epoch);
         else {
           try {
@@ -1581,12 +1620,13 @@
       exclusiveBusy = true;
       shell.inert = true;
       try {
+        if (dayChanged) closeStaleEditors();
         const version = await readSyncRevision(epoch);
         if (epoch !== authEpoch) return;
-        if (version !== currentRevision) {
+        if (dayChanged || version !== currentRevision || state.operationDate !== getTodayISO()) {
           await pullAllFromSupabase(epoch);
           if (epoch !== authEpoch) return;
-          showToast('다른 기기의 변경사항을 반영했습니다.', 'info');
+          showToast(dayChanged?'새로운 경기일로 전술판을 초기화했습니다.':'다른 기기의 변경사항을 반영했습니다.', 'info');
         }
         remoteDirty = false;
       } catch (err) {
@@ -1626,20 +1666,47 @@
       updateDbStatusUI();
     }
 
+    function isTransientConnectionError(err) {
+      const status=Number(err?.status), code=String(err?.code||'');
+      if (['42501','PGRST202','PGRST204','PGRST205','42P01','42703'].includes(code) ||
+          [400,401,403,404].includes(status)) return false;
+      return [0,408,429,500,502,503,504].includes(status) ||
+        ['PGRST000','PGRST001','PGRST002','PGRST003','40001','57014','57P01','over_request_rate_limit','CLEMA_ROLE_PENDING'].includes(code) ||
+        /^08/.test(code) || /network|failed to fetch|fetch failed|load failed|timeout|timed out|lock.*acquir|connection (?:failed|reset|closed)|최신 데이터 조회 중 변경/i.test(String(err?.message||'')) ||
+        err?.name==='AbortError' || err?.name==='AuthRetryableFetchError';
+    }
+
+    async function retryConnection(task, epoch=authEpoch) {
+      const delays=[0,450,1200];
+      for (let attempt=0;attempt<delays.length;attempt++) {
+        if (delays[attempt]) await new Promise(resolve=>setTimeout(resolve,delays[attempt]));
+        if (epoch!==authEpoch) throw new Error('세션이 변경되었습니다.');
+        try { return await task(); }
+        catch(err) {
+          if (attempt===delays.length-1 || !isTransientConnectionError(err)) throw err;
+          console.warn('[Supabase reconnect]',err);
+        }
+      }
+    }
+
     async function connectStaff(user) {
       if (!user?.id) throw new Error('사용자 인증 실패');
       const epoch = ++authEpoch;
       activeUserId = user.id;
-      const { data, error } = await supabaseClient.from('clema_staff_roles').select('role').eq('user_id',user.id).maybeSingle();
+      const data = await retryConnection(async()=>{
+        const result=await supabaseClient.from('clema_staff_roles').select('role').eq('user_id',user.id).maybeSingle();
+        if (result.error) {
+          if (['42P01','PGRST205','PGRST204'].includes(result.error.code)) throw new Error('Supabase SQL Editor에서 staff_roles_migration.sql을 먼저 실행하세요.');
+          throw Object.assign(result.error,{status:result.status});
+        }
+        if (!result.data) throw Object.assign(new Error('운영진 역할이 등록되지 않은 계정입니다.'),{code:'CLEMA_ROLE_PENDING'});
+        return result.data;
+      },epoch);
       if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
-      if (error) {
-        if (['42P01','PGRST205','PGRST204'].includes(error.code)) throw new Error('Supabase SQL Editor에서 staff_roles_migration.sql을 먼저 실행하세요.');
-        throw error;
-      }
       if (!Object.prototype.hasOwnProperty.call(STAFF_ROLE_LABELS, data?.role)) throw new Error('운영진 역할이 등록되지 않은 계정입니다.');
       activeStaffRole = data.role;
       playerRecordsMode = canViewStats() ? 'overview' : 'detail';
-      await pullAllFromSupabase(epoch);
+      await retryConnection(()=>pullAllFromSupabase(epoch),epoch);
       if (epoch !== authEpoch || activeUserId !== user.id) throw new Error('세션이 변경되었습니다.');
       isSupabaseConnected = true;
       syncFailed = false;
@@ -1648,69 +1715,102 @@
       startRealtimeSync(epoch);
     }
 
+    async function ensureSupabaseClient() {
+      if (supabaseClient) return;
+      const cfg = loadSupabaseConfig(), url=cfg.url.trim(), key=cfg.key.trim();
+      if (!url || !key) throw new Error('소스의 Supabase URL, Key를 설정하세요.');
+      if (!isPublicApiKey(key)) throw new Error('publishable 또는 anon Key만 사용할 수 있습니다.');
+      // 최초 CDN 요청에 실패했더라도 페이지 새로고침 없이 다시 로드할 수 있다.
+      if (!window.supabase?.createClient) {
+        await new Promise((resolve,reject)=>{
+          const script=document.createElement('script');
+          const finish=(ok)=>{
+            clearTimeout(timeout);
+            script.onload=script.onerror=null;
+            script.remove();
+            if (ok && window.supabase?.createClient) resolve();
+            else reject(new Error('Supabase 라이브러리를 불러오지 못했습니다.'));
+          };
+          const timeout=setTimeout(()=>finish(false),8000);
+          script.onload=()=>finish(true);script.onerror=()=>finish(false);
+          script.src=document.getElementById('supabaseLibraryScript').src;
+          document.head.appendChild(script);
+        });
+      }
+      supabaseClient=window.supabase.createClient(url,key,{
+        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storage:sessionStorage,storageKey:AUTH_STORAGE_KEY}
+      });
+      supabaseClient.auth.onAuthStateChange((event,session)=>{
+        // 콜백 안에서 인증 API를 다시 호출하지 않는다.
+        if (event==='SIGNED_OUT' || (activeUserId && session && session.user.id!==activeUserId)) clearPrivateState();
+      });
+    }
+
+    async function resumeStaffSession() {
+      const epoch=authEpoch;
+      const session=await retryConnection(async()=>{
+        const result=await supabaseClient.auth.getSession();
+        if(result.error)throw result.error;
+        return result.data.session;
+      },epoch);
+      if (!session) return false;
+      const user=await retryConnection(async()=>{
+        const result=await supabaseClient.auth.getUser();
+        if(result.error || !result.data.user)throw result.error || new Error('세션 확인 실패');
+        return result.data.user;
+      },epoch);
+      if(epoch!==authEpoch)throw new Error('세션이 변경되었습니다.');
+      await connectStaff(user);
+      return true;
+    }
+
+    function showConnectionFailure(err) {
+      // 인증과 DB 연결 실패를 구분. 일시적 DB/네트워크 실패로 유효한 세션을 삭제하지 않는다.
+      clearPrivateState();
+      const code=err?.code?' ('+String(err.code).slice(0,32)+')':'';
+      const msg=String(err?.message||'연결 또는 인증 실패').slice(0,220);
+      showAuthError(isTransientConnectionError(err) && err?.code!=='CLEMA_ROLE_PENDING'?
+        '일시적인 연결 오류입니다. 다시 연결을 눌러주세요.'+code:
+        msg+code);
+      document.getElementById('authRetryBtn').hidden=false;
+    }
+
     async function initSupabase() {
+      if(authBusy)return;
       showAuthGate();
       setAuthBusy(true);
       try {
-        const cfg = loadSupabaseConfig();
-        const url = cfg.url.trim();
-        const key = cfg.key.trim();
-        if (!url || !key) throw new Error('소스의 Supabase URL, Key를 설정하세요.');
-        if (!isPublicApiKey(key)) throw new Error('publishable 또는 anon Key만 사용할 수 있습니다.');
-        if (!window.supabase) throw new Error('Supabase 라이브러리를 불러오지 못했습니다.');
-        supabaseClient = window.supabase.createClient(url, key, {
-          auth: {
-            persistSession: true,
-            autoRefreshToken: true,
-            detectSessionInUrl: false,
-            storage: sessionStorage,
-            storageKey: AUTH_STORAGE_KEY
-          }
-        });
-        supabaseClient.auth.onAuthStateChange((event, session) => {
-          // 콜백 내부에서는 다른 Supabase API를 호출하지 않는다.
-          if (event === 'SIGNED_OUT' || (activeUserId && session && session.user.id !== activeUserId)) clearPrivateState();
-        });
-        const { data, error } = await supabaseClient.auth.getSession();
-        if (error) throw error;
-        if (!data.session) return;
-        const verified = await supabaseClient.auth.getUser();
-        if (verified.error || !verified.data.user) throw verified.error || new Error('세션 확인 실패');
-        await connectStaff(verified.data.user);
+        await ensureSupabaseClient();
+        await resumeStaffSession();
       } catch (err) {
-        if (supabaseClient) {
-          try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch {}
-        }
-        clearPrivateState();
-        console.error('[Supabase init]', err);
-        showAuthError(err.message || '연결 또는 인증 실패');
+        console.error('[Supabase init]',err);
+        showConnectionFailure(err);
       } finally {
         setAuthBusy(false);
       }
     }
 
-    async function loginStaff(email, password) {
-      if (!supabaseClient) {
-        showAuthError('소스의 Supabase URL, Key를 확인하세요.');
-        return;
-      }
+    async function loginStaff(email,password) {
+      if(authBusy)return;
       setAuthBusy(true);
+      document.getElementById('authErrorMsg').classList.add('hidden');
+      document.getElementById('authRetryBtn').hidden=true;
+      let authenticated=false;
       try {
-        const { data, error } = await supabaseClient.auth.signInWithPassword({
-          email: email.trim(),
-          password
-        });
-        if (error || !data.session) throw error || new Error('로그인에 실패했습니다.');
-        await connectStaff(data.user);
-        showToast(`환영합니다, ${STAFF_ROLE_LABELS[activeStaffRole]}님!`, 'success');
-      } catch (err) {
-        console.error('[Supabase login]', err);
-        try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch {}
-        clearPrivateState();
-        showAuthError(err.message?.includes('_migration.sql') || err.message?.includes('역할이 등록되지') ? err.message :
-          '로그인 또는 DB 조회 실패: 이메일, 비밀번호 및 RLS 정책을 확인하세요.');
+        await ensureSupabaseClient();
+        // 비밀번호 인증은 반복하지 않고, 성공 후 세션으로 역할/DB 조회만 재시도한다.
+        const {data,error}=await supabaseClient.auth.signInWithPassword({email:email.trim(),password});
+        if(error || !data.session)throw error || new Error('로그인에 실패했습니다.');
+        authenticated=true;
+        await connectStaff(data.user || data.session.user);
+        showToast(`환영합니다, ${STAFF_ROLE_LABELS[activeStaffRole]}님!`,'success');
+      } catch(err) {
+        console.error('[Supabase login]',err);
+        showConnectionFailure(err);
+        if(!authenticated && !isTransientConnectionError(err) && supabaseClient)
+          document.getElementById('authRetryBtn').hidden=true;
       } finally {
-        document.getElementById('authPasswordInput').value = '';
+        document.getElementById('authPasswordInput').value='';
         setAuthBusy(false);
       }
     }
@@ -1760,6 +1860,8 @@
           id: ev.id, match_id: ev.matchId, player_id: ev.playerId, event_type: ev.eventType
         }))
       };
+      if (snapshot.operationDate!==state.operationDate || snapshot.operationDate!==getTodayISO())
+        throw Object.assign(new Error('CLEMA_DAY_CHANGED: 이전 운영일 저장 요청입니다.'),{code:'40001'});
       await guardedMutation('save', payload, epoch);
       // 트랜잭션 성공 이후에만 기준 스냅샷을 갱신한다.
       changedAppearances.forEach(a => syncedAppearances.set(a.id, appearanceFingerprint(a)));
@@ -1797,7 +1899,9 @@
             return;
           }
         }
-        alert(isSyncConflict(err) ?
+        alert(/CLEMA_DAY_CHANGED/.test(String(err?.message||'')) ?
+          '운영일이 변경되었습니다. 이전 운영일의 변경은 저장되지 않았습니다. 최신 화면에서 다시 작업하세요.' :
+          isSyncConflict(err) ?
           '다른 운영진이 먼저 저장했습니다. 이번 변경 및 대기 중인 변경은 저장되지 않았습니다. 최신 화면에서 다시 작업하세요.' :
           '저장 결과를 확인하기 위해 최신 DB를 조회했습니다. 현재 화면에서 반영 여부를 확인하고 저장되지 않은 작업은 다시 진행하세요.');
       } catch (refreshError) {
@@ -1815,6 +1919,11 @@
     }
 
     function saveState() {
+      if (isSupabaseConnected && state.operationDate!==getTodayISO()) {
+        scheduleRemoteRefresh(0);
+        showToast('운영일을 확인 중입니다. 초기화 후 다시 작업하세요.','warn');
+        return Promise.resolve(false);
+      }
       normalizeCurrentLineup();
       normalizeRotationQueue();
       state.todayOpponents = normalizeTodayOpponents(state.todayOpponents);
@@ -2976,12 +3085,14 @@
       const names = new Map(target.players.map(p=>[p.id,p.name]));
       // 선택한 경기일에 실제 출석 처리된 선수만 포함(용병·조기귀가 포함).
       // 현재 present 상태나 경기 출전 여부를 이용해 과거 출석을 추정하지 않는다.
-      const attendees = [...new Set(logs.filter(l=>l.status).map(l=>l.playerId))]
+      // 삭제되었거나 현재 명단에 없는 ID는 공유용 명단과 인원 양쪽에서 제외한다.
+      // 원본 출석 로그는 삭제하지 않는다.
+      const attendees = [...new Set(logs.filter(l=>l.status && players.has(l.playerId)).map(l=>l.playerId))]
         .map(id=>{
           const player=players.get(id);
-          return {name:player?.name||'이름 미확인',isMercenary:!!player?.isMercenary,unknown:!player};
+          return {name:player.name,isMercenary:!!player.isMercenary,unknown:false};
         })
-        .sort((a,b)=>Number(a.unknown)-Number(b.unknown)||Number(a.isMercenary)-Number(b.isMercenary)||a.name.localeCompare(b.name,'ko'));
+        .sort((a,b)=>Number(a.isMercenary)-Number(b.isMercenary)||a.name.localeCompare(b.name,'ko'));
       const points = new Map();
       const usage=buildFormationUsage(target);
       const summary = { date, matches: [], wins:0, draws:0, losses:0, goalsFor:0, goalsAgainst:0,
@@ -4594,6 +4705,15 @@
         await loginStaff(document.getElementById('authEmailInput').value, document.getElementById('authPasswordInput').value);
       });
 
+      document.getElementById('authRetryBtn').addEventListener('click',initSupabase);
+      const blockOldDayAction=e=>{
+        if (!isSupabaseConnected || state.operationDate===getTodayISO()) return;
+        if (e.target.closest?.('#retrySyncBtn,#lockAppBtn')) return;
+        e.preventDefault();e.stopImmediatePropagation();
+        scheduleRemoteRefresh(0);
+        showToast('새로운 경기일을 확인하고 있습니다. 잠시 후 다시 이용하세요.','info');
+      };
+      ['click','change','submit'].forEach(type=>document.addEventListener(type,blockOldDayAction,true));
       document.getElementById('lockAppBtn').addEventListener('click', lockApp);
       document.getElementById('openPwModalBtn').addEventListener('click', openPwModal);
       document.getElementById('closePwModalBtn').addEventListener('click', closePwModal);

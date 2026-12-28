@@ -327,7 +327,7 @@
         </div>
         <p id="defenseStabilityNotice" hidden role="status" class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2"></p>
         <div class="flex flex-wrap items-center gap-2">
-          <button id="autoSelectBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-bold" title="미출전 우선, 이후 순환 대기열 순서">순환 자동 선발 (11)</button>
+          <button id="autoSelectBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-bold" title="필드/GK 각각 미출전 우선, 이후 순환 대기열 순서">순환 자동 선발 (11)</button>
           <button id="aiOptimizeBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">AI 포지션 배치</button>
           <button id="confirmQuarterBtn" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">현재 쿼터 확정 &amp; 다음</button>
           <button id="undoQuarterBtn" disabled class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/40 text-rose-300 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed" title="마지막으로 확정한 한 쿼터만 취소할 수 있습니다.">최근 쿼터 확정 취소</button>
@@ -475,6 +475,9 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <input id="winRateSearchInput" type="search" autocomplete="off" aria-label="선수 검색" placeholder="선수 이름 검색" class="flex-1 min-w-[150px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"/>
+          <select id="winRateRoleSelect" aria-label="선수 출전 구분" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="field" selected>필드 출전 (GK 제외)</option><option value="gk">GK 출전</option><option value="all">전체 출전</option>
+          </select>
           <select id="winRateSortSelect" aria-label="선수 승률 정렬" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
             <option value="rate" selected>승률 높은 순</option><option value="rate_asc">승률 낮은 순</option><option value="played">출전 경기순</option><option value="wins">승리순</option><option value="name">이름순</option>
           </select>
@@ -485,7 +488,7 @@
             <tbody id="playerWinRateBody"></tbody>
           </table>
         </div>
-        <p class="text-[11px] text-slate-400 leading-relaxed">같은 경기에 여러 쿼터 출전해도 1경기입니다. — 는 집계 경기가 없음이며 0%와 구분합니다. 승률은 개인 능력이 아닌 출전한 팀의 결과입니다. 선수 이름을 눌러 개인 기록을 확인할 수 있습니다.</p>
+        <p class="text-[11px] text-slate-400 leading-relaxed">같은 경기에서 필드와 GK로 모두 뛰면 각 구분에 1경기씩, 전체에는 1경기만 집계합니다. — 는 집계 경기 없음입니다. 승률은 실제 팀 경기 결과 기준입니다.</p>
       </section>
     </div>
     <!-- 4. 선수별 기록 탭 -->
@@ -581,7 +584,7 @@
         </div>
         <div id="quarterRecordsSummary" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
-          <span class="text-emerald-300">■ 포지션: 확정 출전</span><span class="text-amber-300">■ 출석 전</span><span class="text-orange-300">■ 귀가 후</span><span>— 미출전</span><span>?: 출석 시점 미기록</span>
+          <span class="text-emerald-300">■ 필드 출전</span><span class="text-sky-300">■ GK 출전</span><span class="text-amber-300">■ 출석 전</span><span class="text-orange-300">■ 귀가 후</span><span>— 미출전</span><span>?: 출석 시점 미기록</span>
         </div>
         <div class="quarter-records-scroll overflow-x-auto rounded-xl border border-slate-800">
           <table class="w-full text-xs text-left border-collapse whitespace-nowrap"><thead id="quarterRecordsHead"></thead><tbody id="quarterRecordsBody"></tbody></table>
@@ -1298,6 +1301,7 @@
       document.getElementById('memberRoleFilter').value = 'all';
       document.getElementById('winRateSearchInput').value = '';
       document.getElementById('winRateSortSelect').value = 'rate';
+      document.getElementById('winRateRoleSelect').value = 'field';
       document.getElementById('formationWinRateSortSelect').value = 'rate';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
       [closeQuarterDelete, closeAbilityImage, closeMemberProfile, closeMatchReport, closeSeasonStatsImage, closeAppearanceLink, closeFormationHelp, closeRestoreMercenary, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
@@ -1395,7 +1399,10 @@
         return { data: rows };
       };
       const [pRes, msRes, attRes, mRes, evRes, appRes] = await Promise.all([
-        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,is_mercenary,mercenary_active_date,jersey_number,uniform_size,birth_year,member_type,phone').catch(err => {
+        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,gk_quarters_played,is_mercenary,mercenary_active_date,jersey_number,uniform_size,birth_year,member_type,phone').catch(err => {
+          if (['42703','PGRST204'].includes(err.code) && /gk_quarters_played/i.test(err.message || '')) {
+            throw new Error('Supabase SQL Editor에서 gk_rotation_migration.sql을 먼저 실행하세요.');
+          }
           if (['42703','PGRST204'].includes(err.code) && /mercenary_active_date/i.test(err.message || '')) {
             throw new Error('Supabase SQL Editor에서 mercenary_daily_reset_migration.sql을 먼저 실행하세요.');
           }
@@ -1450,10 +1457,12 @@
           throw new Error('Supabase SQL Editor에서 player_ball_control_migration.sql을 먼저 실행하세요.');
         }
         if (!isValidPlayerStats(r.stats)) throw new Error('선수 능력치에 1~10 사이 정수가 아닌 값이 있거나 누락되었습니다. DB를 확인하세요.');
+        if (!Number.isInteger(r.gk_quarters_played) || r.gk_quarters_played < 0 || r.gk_quarters_played > (r.quarters_played || 0))
+          throw new Error('GK 출전 횟수와 전체 출전 횟수가 일치하지 않습니다. DB를 확인하세요.');
         return {
           id: r.id, name: r.name, pos: r.pos, stats: r.stats,
           present: !!r.present, arrivalOrder: r.arrival_order,
-          quartersPlayed: r.quarters_played || 0, isMercenary: !!r.is_mercenary,
+          quartersPlayed: r.quarters_played || 0, gkQuartersPlayed: r.gk_quarters_played, isMercenary: !!r.is_mercenary,
           mercenaryActiveDate: r.mercenary_active_date || null,
           jerseyNumber: r.jersey_number ?? '', uniformSize: r.uniform_size ?? '',
           birthYear: r.birth_year ?? null, memberType: MEMBER_TYPES.includes(r.member_type) ? r.member_type : '일반', phone: r.phone ?? ''
@@ -1569,7 +1578,7 @@
       if (state.operationDate !== getTodayISO())
         throw Object.assign(new Error('CLEMA_DAY_CHANGED: 운영일이 변경되었습니다.'),{code:'40001'});
       const {data,error} = await supabaseClient.rpc('clema_guarded_mutation', {
-        p_expected_revision: currentRevision, p_action: action, p_payload: {...payload,operation_date:state.operationDate,mercenary_roster_version:1}
+        p_expected_revision: currentRevision, p_action: action, p_payload: {...payload,operation_date:state.operationDate,mercenary_roster_version:1,gk_rotation_version:1}
       });
       if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
       if (error) {
@@ -1840,10 +1849,13 @@
       if (snapshot.statsScale !== STAT_MAX || snapshot.players.some(p => !isValidPlayerStats(p.stats))) {
         throw new Error('잘못된 선수 능력치입니다. 저장을 중단합니다.');
       }
+      if (snapshot.players.some(p=>!Number.isInteger(getGkQuarters(p)) || getGkQuarters(p)<0 || getGkQuarters(p)>(p.quartersPlayed||0))) {
+        throw new Error('GK 출전 횟수가 전체 출전 횟수와 일치하지 않습니다.');
+      }
       const playerRows = snapshot.players.map(p => ({
         id: p.id, name: p.name, pos: p.pos, stats: p.stats, stats_scale: STAT_MAX,
         present: !!p.present, arrival_order: p.arrivalOrder || null,
-        quarters_played: p.quartersPlayed || 0, is_mercenary: !!p.isMercenary,
+        quarters_played: p.quartersPlayed || 0, gk_quarters_played: getGkQuarters(p), is_mercenary: !!p.isMercenary,
         mercenary_active_date: p.isMercenary ? p.mercenaryActiveDate || null : null
       }));
       if (!canViewStats() && activeStaffRole !== 'staff') throw new Error('계정 역할이 없습니다.');
@@ -1852,8 +1864,8 @@
       const changedAttendance = snapshot.attendanceLogs.filter(l =>
         syncedAttendance.get(l.id) !== attendanceFingerprint(l));
       const payload = {
-        players: canViewStats() ? playerRows : playerRows.map(({id,name,pos,is_mercenary,present,arrival_order,quarters_played,mercenary_active_date}) =>
-          ({id,name,pos,is_mercenary,present,arrival_order,quarters_played,mercenary_active_date})),
+        players: canViewStats() ? playerRows : playerRows.map(({id,name,pos,is_mercenary,present,arrival_order,quarters_played,gk_quarters_played,mercenary_active_date}) =>
+          ({id,name,pos,is_mercenary,present,arrival_order,quarters_played,gk_quarters_played,mercenary_active_date})),
         matches: snapshot.matches.map(m => ({
           id: m.id, match_date: m.matchDate, opponent: m.opponent,
           our_score: m.ourScore || 0, opp_score: m.oppScore || 0, notes: m.notes || ''
@@ -2200,7 +2212,7 @@
 
     function resetCurrentOperation(target = state) {
       target.players.forEach(p => {
-        p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0;
+        p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0; p.gkQuartersPlayed = 0;
         if (p.isMercenary) p.mercenaryActiveDate = null;
       });
       target.quarter = 1;
@@ -2340,42 +2352,79 @@
       return queue;
     }
 
-    // 이전 쿼터 GK와 현재 지정 GK는 기존 우선권을 유지한다.
-    // 0회 출전자는 출석 순서로 우선 선발하고, 1회 이상은 누적 횟수를 비교하지 않는다.
-    function selectRotationIds(target = state) {
-      const queue = normalizeRotationQueue(target);
-      const byId = new Map(target.players.map(p => [p.id, p]));
-      const eligible = new Set(queue);
-      const gkPriority = [...new Set([target.previousGkId, target.lineup['GK'] || null])]
-        .filter(id => eligible.has(id));
-      const reserved = new Set(gkPriority);
-      const remaining = queue.filter(id => !reserved.has(id));
-      const firstTimers = remaining.filter(id => (byId.get(id).quartersPlayed || 0) === 0)
-        .sort((a, b) => (byId.get(a).arrivalOrder ?? Infinity) - (byId.get(b).arrivalOrder ?? Infinity));
-      const experienced = remaining.filter(id => (byId.get(id).quartersPlayed || 0) > 0);
-      return [...gkPriority, ...firstTimers, ...experienced].slice(0, normalizePlayerLimit(target.ourPlayerLimit));
+    function getGkQuarters(player) { return Number(player?.gkQuartersPlayed || 0); }
+    function getFieldQuarters(player) { return Math.max(0, (player?.quartersPlayed || 0) - getGkQuarters(player)); }
+    function isPreferredGk(player) { return player?.pos === 'GK'; }
+
+    // 각 역할의 0회 출전자는 출석 순서, 그 외는 기존 순환 대기열 순서.
+    function roleRotationOrder(ids, byId, count) {
+      const first = ids.filter(id => count(byId.get(id)) === 0)
+        .sort((a,b) => (byId.get(a).arrivalOrder ?? Infinity) - (byId.get(b).arrivalOrder ?? Infinity));
+      return [...first, ...ids.filter(id => count(byId.get(id)) > 0)];
     }
 
-    // 쿼터 확정 시에만 실제 출전자를 기존 상대 순서대로 맨 뒤로 보낸다.
-    function advanceRotationQueue(playedIds, target = state) {
-      const queue = normalizeRotationQueue(target);
-      const played = new Set(playedIds);
-      target.rotationQueue = [...queue.filter(id => !played.has(id)), ...queue.filter(id => played.has(id))];
+    // 전용 GK는 GK끼리만 순환. 전용 GK가 없을 때는 필드 선발 밖에서 임시 GK를 먼저 찾는다.
+    // 임시 GK 후보가 여러 명이면 GK 출전 횟수가 적은 사람, GK 능력치, 기존 대기 순서.
+    function chooseTemporaryGk(ids, byId) {
+      return ids.slice().sort((a,b) => getGkQuarters(byId.get(a))-getGkQuarters(byId.get(b)) ||
+        (byId.get(b).stats?.gk || 0)-(byId.get(a).stats?.gk || 0))[0] || null;
     }
 
-    function advanceQuarterRotation(target, playedIds) {
-      const played = new Set(playedIds);
-      target.players.forEach(p => { if (played.has(p.id)) p.quartersPlayed = (p.quartersPlayed || 0) + 1; });
-      advanceRotationQueue(playedIds, target);
-      target.previousGkId = target.lineup['GK'] || null;
-      target.quarter += 1;
-      delete target.lineup['GK'];
+    function selectRotationPlan(target = state) {
+      const queue = normalizeRotationQueue(target);
+      const byId = new Map(target.players.map(p => [p.id,p]));
+      const limit = normalizePlayerLimit(target.ourPlayerLimit);
+      const allyGk = validAllySlots(target).includes('GK');
+      const gkOrder = roleRotationOrder(queue.filter(id=>isPreferredGk(byId.get(id))),byId,getGkQuarters);
+      const fieldOrder = roleRotationOrder(queue.filter(id=>!isPreferredGk(byId.get(id))),byId,getFieldQuarters);
+      let gkId = null;
+      let fieldIds = fieldOrder.slice(0, Math.max(0,limit-(allyGk?0:1)));
+      if (!allyGk) {
+        gkId = gkOrder[0] || null;
+        if (!gkId) {
+          const fieldSet = new Set(fieldIds);
+          const outside = fieldOrder.filter(id=>!fieldSet.has(id));
+          gkId = chooseTemporaryGk(outside.length?outside:fieldOrder,byId);
+          fieldIds = fieldOrder.filter(id=>id!==gkId).slice(0,Math.max(0,limit-1));
+        }
+      }
+      return {gkId,fieldIds,selectedIds:[...(gkId?[gkId]:[]),...fieldIds]};
+    }
+
+    function selectRotationIds(target = state) { return selectRotationPlan(target).selectedIds; }
+
+    // 단일 저장 대기열의 두 역할별 상대 순서는 독립적으로 유지된다.
+    // 필드 선수의 임시 GK 출전은 필드 대기열을 뒤로 보내지 않는다.
+    function advanceRotationQueue(assignments, target = state) {
+      const queue = normalizeRotationQueue(target);
+      const byId = new Map(target.players.map(p=>[p.id,p]));
+      const rotated = new Set(assignments.filter(a => {
+        const p=byId.get(a.playerId);
+        return p && (isPreferredGk(p) ? isGkAppearance(a) : !isGkAppearance(a));
+      }).map(a=>a.playerId));
+      target.rotationQueue = [...queue.filter(id=>!rotated.has(id)),...queue.filter(id=>rotated.has(id))];
+    }
+
+    function advanceQuarterRotation(target, assignments) {
+      const played = new Map(assignments.map(a=>[a.playerId,a]));
+      target.players.forEach(p=>{
+        const a=played.get(p.id);
+        if (!a) return;
+        p.quartersPlayed=(p.quartersPlayed || 0)+1;
+        p.gkQuartersPlayed=getGkQuarters(p)+(isGkAppearance(a)?1:0);
+      });
+      advanceRotationQueue(assignments,target);
+      target.previousGkId=assignments.find(isGkAppearance)?.playerId || null;
+      target.quarter+=1;
+      delete target.lineup.GK;
     }
 
     function autoSelectRotation(notify = true) {
-      state.selectedIds = selectRotationIds();
+      const plan=selectRotationPlan();
+      state.selectedIds=plan.selectedIds;
+      state.lineup=plan.gkId?{GK:plan.gkId}:{};
       aiOptimizeLineup(false);
-      if (notify) showToast(`미출전 우선/순환 기준으로 ${state.selectedIds.length}명을 자동 선발했습니다.`, 'success');
+      if (notify) showToast(`필드 ${plan.fieldIds.length}명 · GK ${plan.gkId?1:0}명 자동 선발했습니다.`, 'success');
     }
 
     // BAL은 드리블, 키핑, 퍼스트 터치, 탈압박 능력. 실제 배치 슬롯별로 가중치를 다르게 적용한다.
@@ -2546,7 +2595,9 @@
       // 현재 선발 풀이 비어 있으면 출석 선수에서 최대 11명 보충
       let poolIds = [...new Set(state.selectedIds || [])].filter(id => presentIds.has(id) && getPlayerById(id)).slice(0,state.ourPlayerLimit);
       if (poolIds.length === 0) {
-        poolIds = selectRotationIds();
+        const plan=selectRotationPlan();
+        poolIds=plan.selectedIds;
+        state.lineup=plan.gkId?{GK:plan.gkId}:{};
       }
       state.selectedIds = [...poolIds];
 
@@ -2559,13 +2610,13 @@
         newLineup['GK'] = currentGk;
         used.add(currentGk);
       } else if (!allies.has('GK')) {
-        const gkCandidate = poolIds
-          .map(getPlayerById)
-          .filter(Boolean)
-          .sort((a, b) => (b.stats?.gk || 0) - (a.stats?.gk || 0))[0];
+        const byId=new Map(state.players.map(p=>[p.id,p]));
+        const poolSet=new Set(poolIds);
+        const preferred=roleRotationOrder(normalizeRotationQueue().filter(id=>poolSet.has(id)&&isPreferredGk(byId.get(id))),byId,getGkQuarters);
+        const gkCandidate=preferred[0]||chooseTemporaryGk(poolIds,byId);
         if (gkCandidate) {
-          newLineup['GK'] = gkCandidate.id;
-          used.add(gkCandidate.id);
+          newLineup.GK=gkCandidate;
+          used.add(gkCandidate);
         }
       }
 
@@ -2626,7 +2677,7 @@
       swapSlotId = null;
       state.appearances.push(...rows);
       onPitchIds.forEach(id => setAttendanceForDate(id, today, true));
-      advanceQuarterRotation(state, onPitchIds);
+      advanceQuarterRotation(state, rows);
       autoSelectRotation(false);
       return true;
     }
@@ -2727,7 +2778,7 @@
             class="player-card-pitch ${isSwap ? 'selected-swap' : ''} -translate-x-1/2 -translate-y-1/2 absolute w-[68px] sm:w-[78px] rounded-2xl border ${p ? (slot.type === 'GK' ? 'bg-amber-500/25 border-amber-400' : 'bg-slate-900/90 border-emerald-400/70') : allied ? 'bg-slate-600/90 border-slate-300/80' : 'bg-slate-950/60 border-dashed border-white/40'} px-1.5 py-1.5 text-center shadow-lg">
             <div class="text-[9px] font-extrabold ${slot.type === 'GK' ? 'text-amber-300' : 'text-emerald-300'}">${slot.label}</div>
             <div class="text-[11px] font-bold text-white truncate">${escapeHtml(p ? p.name : (allied ? '연합팀' : (slot.type === 'GK' ? 'GK 선택' : '빈자리')))}</div>
-            ${p ? `<div class="text-[9px] text-slate-300 font-mono">${escapeHtml(p.quartersPlayed)}Q</div>` : allied ? '<div class="text-[9px] text-slate-200">외부 선수</div>' : ''}
+            ${p ? `<div class="text-[9px] text-slate-300 font-mono">${slot.type==='GK'?'GK '+getGkQuarters(p):'필드 '+getFieldQuarters(p)}Q</div>` : allied ? '<div class="text-[9px] text-slate-200">외부 선수</div>' : ''}
           </button>`;
       }).join('');
 
@@ -2794,7 +2845,7 @@
                   ${p.isMercenary ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">용병</span>' : ''}
                   ${p.present && departure ? `<span class="shrink-0 text-[9px] px-1 py-0.5 rounded bg-orange-500/20 text-orange-300 font-bold" title="${escapeHtml(formatCheckInTime(departure.checkedOutAt))} 귀가">${available ? '귀가 예정' : '귀가'}</span>` : ''}
                 </div>
-                <div class="text-[10px] text-slate-400">${escapeHtml(p.pos)} · ${escapeHtml(p.quartersPlayed)}Q</div>
+                <div class="text-[10px] text-slate-400">${escapeHtml(p.pos)} · 필드 ${getFieldQuarters(p)}Q · <span class="text-sky-300">GK ${getGkQuarters(p)}Q</span></div>
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
@@ -2831,6 +2882,13 @@
       }).join('');
     }
 
+    // 선호 포지션이 아닌 확정된 실제 슬롯으로 GK 여부를 확인한다.
+    // 과거 슬롯 ID가 누락된 기록에 한해 기록된 포지션을 이용한다.
+    function isGkAppearance(appearance) {
+      const slot = String(appearance?.slotId ?? '').trim();
+      return (slot || String(appearance?.position ?? '').trim()).toUpperCase() === 'GK';
+    }
+
     // 확정 쿼터(선수별 행이 아닌 confirmationId 단위)를 경기 ID와 연결한다.
     // 같은 날짜라는 이유만으로 승패나 포메이션을 특정 경기로 추정하지 않는다.
     function buildFormationUsage(target = state) {
@@ -2851,7 +2909,10 @@
           for (const date of dates) invalidByDate.set(date,(invalidByDate.get(date)||0)+1);
           continue;
         }
-        valid.push({id,matchId,date:a.matchDate,quarter:a.quarter,formation:a.formation,confirmedAt:a.confirmedAt||'',playerIds:[...new Set(rows.map(r=>r.playerId))]});
+        valid.push({id,matchId,date:a.matchDate,quarter:a.quarter,formation:a.formation,confirmedAt:a.confirmedAt||'',
+          playerIds:[...new Set(rows.map(r=>r.playerId))],
+          fieldPlayerIds:[...new Set(rows.filter(r=>!isGkAppearance(r)).map(r=>r.playerId))],
+          gkPlayerIds:[...new Set(rows.filter(isGkAppearance).map(r=>r.playerId))]});
       }
       valid.sort((a,b)=>a.date.localeCompare(b.date) || a.quarter-b.quarter || a.confirmedAt.localeCompare(b.confirmedAt) || a.id.localeCompare(b.id));
       const totals=new Map(), seen=new Map();
@@ -2878,7 +2939,8 @@
       const emptyRecord=()=>({played:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0});
       const formationRows=[...Object.keys(FORMATIONS),'mixed'].map(key=>({key,label:key==='mixed'?'복수 포메이션':key,...emptyRecord()}));
       const byFormation=new Map(formationRows.map(r=>[r.key,r]));
-      const playerRows=target.players.map(p=>({id:p.id,name:p.name,pos:p.pos,isMercenary:!!p.isMercenary,...emptyRecord()}));
+      const playerRows=target.players.map(p=>({id:p.id,name:p.name,pos:p.pos,isMercenary:!!p.isMercenary,...emptyRecord(),
+        field:emptyRecord(),gk:emptyRecord()}));
       const byPlayer=new Map(playerRows.map(r=>[r.id,r]));
       let included=0,unlinked=0,invalid=0;
       const add=(r,m)=>{
@@ -2898,7 +2960,12 @@
         const forms=new Set(groups.map(g=>g.formation));
         add(byFormation.get(forms.size===1?[...forms][0]:'mixed'),m);
         const ids=new Set(groups.flatMap(g=>g.playerIds));
+        const fieldIds=new Set(groups.flatMap(g=>g.fieldPlayerIds));
+        const gkIds=new Set(groups.flatMap(g=>g.gkPlayerIds));
+        // 같은 경기 ID에서 각 역할별로 한 번씩만 집계. 전체는 두 역할의 합이 아닌 합집합.
         ids.forEach(id=>{const row=byPlayer.get(id);if(row)add(row,m);});
+        fieldIds.forEach(id=>{const row=byPlayer.get(id);if(row)add(row.field,m);});
+        gkIds.forEach(id=>{const row=byPlayer.get(id);if(row)add(row.gk,m);});
       }
       const unlinkedQuarters=[...usage.unlinkedByDate.entries()].reduce((n,[date,groups])=>n+(isInSeason(date,year)?groups.length:0),0);
       return {formationRows,playerRows,byPlayer,total:matches.length,included,unlinked,invalid,unlinkedQuarters};
@@ -2925,11 +2992,17 @@
       });
     }
 
+    const WIN_RATE_ROLE_LABELS = Object.freeze({field:'필드',gk:'GK',all:'전체'});
     function getWinRateDisplayRows(stats) {
       const search=document.getElementById('winRateSearchInput').value.trim();
       const query=search.toLocaleLowerCase('ko');
-      const players=stats.playerRows.filter(r=>!r.isMercenary&&(!query||[r.name,r.pos,'회원'].some(v=>String(v??'').toLocaleLowerCase('ko').includes(query))));
-      return {search,formations:sortWinRateRows(stats.formationRows,document.getElementById('formationWinRateSortSelect').value||'rate','formation'),
+      const selectedRole=document.getElementById('winRateRoleSelect').value;
+      const role=Object.hasOwn(WIN_RATE_ROLE_LABELS,selectedRole)?selectedRole:'field';
+      const players=stats.playerRows
+        .filter(r=>!r.isMercenary&&(!query||[r.name,r.pos,'회원'].some(v=>String(v??'').toLocaleLowerCase('ko').includes(query))))
+        .map(r=>role==='all'?r:{...r,...r[role]});
+      return {search,role,roleLabel:WIN_RATE_ROLE_LABELS[role],
+        formations:sortWinRateRows(stats.formationRows,document.getElementById('formationWinRateSortSelect').value||'rate','formation'),
         players:sortWinRateRows(players,document.getElementById('winRateSortSelect').value||'rate','player')};
     }
 
@@ -3013,12 +3086,13 @@
           pages:paginateStatsSections([{kind:'attendance',label:'선수별 출석률 · 높은 순 (용병 제외)',rows:stats.rows}])};
       }
       const stats=buildWinRateStats(year,target);
-      const {formations,players,search}=getWinRateDisplayRows(stats);
+      const {formations,players,search,roleLabel}=getWinRateDisplayRows(stats);
       const sections=[];
       if(scope!=='player') sections.push({kind:'formation',label:'포메이션별 승률',rows:formations});
-      if(scope!=='formation')sections.push({kind:'player',label:'선수별 출전 승률 (용병 제외)',rows:players});
-      const title=scope==='formation'?'포메이션별 승률':scope==='player'?'선수별 승률':'승률 분석';
-      return {mode,season,year,title,fileLabel:title.replaceAll(' ','_'),search:scope==='formation'?'':search,
+      if(scope!=='formation')sections.push({kind:'player',label:`선수별 ${roleLabel} 출전 승률 (용병 제외)`,rows:players});
+      const title=scope==='formation'?'포메이션별 승률':scope==='player'?`선수별 ${roleLabel} 승률`:'승률 분석';
+      const fileLabel=title.replaceAll(' ','_')+(scope==='all'?'_'+roleLabel:'');
+      return {mode,season,year,title,fileLabel,search:scope==='formation'?'':search,
         cards:[['등록 경기',stats.total+'경기'],['승률 집계',stats.included+'경기'],
           ['미연결 경기',stats.unlinked+'경기'],['확인 필요',stats.invalid+'경기']],
         unlinkedQuarters:stats.unlinkedQuarters,pages:paginateStatsSections(sections)};
@@ -3660,6 +3734,8 @@
         attendanceDays: attendedDates.size,
         playDays: new Set(appearances.map(a => a.matchDate)).size,
         quarters: new Set(appearances.map(a => a.confirmationId)).size,
+        fieldQuarters: new Set(appearances.filter(a=>!isGkAppearance(a)).map(a=>a.confirmationId)).size,
+        gkQuarters: new Set(appearances.filter(isGkAppearance).map(a=>a.confirmationId)).size,
         linkedMatches: new Set(appearances.filter(a => byMatch.has(a.matchId)).map(a => a.matchId)).size,
         goals: events.filter(e => e.eventType === 'goal').length,
         assists: events.filter(e => e.eventType === 'assist').length
@@ -4035,11 +4111,13 @@
         <span class="text-xs text-slate-400">선호 ${escapeHtml(player.pos)} · 정회원 · ${year ? escapeHtml(year)+'년' : '전체 기간'}</span>
       </div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${items.map(([label,n,unit],i) => `<div class="min-w-0 rounded-xl bg-slate-950 border border-slate-800 p-3">
         <p class="text-xs text-slate-400">${label}</p><p class="text-xl font-extrabold ${i===6?'text-amber-300':'text-white'}">${n}<span class="text-xs ml-1 text-slate-400">${unit}</span></p>
+        ${label==='출전 쿼터'?`<p class="text-[11px] text-slate-400 mt-1">필드 ${r.fieldQuarters}Q · <span class="text-sky-300">GK ${r.gkQuarters}Q</span></p>`:''}
       </div>`).join('')}</div>` +
-      (win?`<div class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-emerald-800/60 bg-emerald-950/20 p-3">
-        <div><p class="text-xs text-emerald-300 font-bold">출전 경기 승률</p><p class="text-xs mt-1 text-slate-300">${win.played}경기 · ${win.wins}승 ${win.draws}무 ${win.losses}패 (유효 연결 기준)</p></div>
-        <strong class="text-xl font-extrabold text-emerald-300">${formatWinRate(win)}</strong>
-      </div>`:'');
+      (win?`<div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">${[['전체',win],['필드',win.field],['GK',win.gk]].map(([label,record])=>`
+        <div class="flex items-center justify-between gap-2 rounded-xl border border-emerald-800/60 bg-emerald-950/20 p-3">
+          <div><p class="text-xs font-bold ${label==='GK'?'text-sky-300':'text-emerald-300'}">${label} 출전 승률</p><p class="text-[11px] mt-1 text-slate-300">${record.played}경기 · ${record.wins}승 ${record.draws}무 ${record.losses}패</p></div>
+          <strong class="text-lg font-extrabold ${label==='GK'?'text-sky-300':'text-emerald-300'}">${formatWinRate(record)}</strong>
+        </div>`).join('')}</div>`:'');
       positionSummary.innerHTML = r.positions.length ? `<div class="space-y-2">${r.positions.map(([pos,count]) => `<div class="flex items-center gap-3 text-xs">
         <span class="w-12 font-bold text-white">${escapeHtml(pos)}</span><div class="flex-1 bg-slate-800 h-2.5 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${Math.min(100,Math.round(100*count/(r.appearances.length || 1)))}%"></div></div><span class="w-12 text-right text-slate-300 font-mono">${count}Q</span>
       </div>`).join('')}</div>` : '<p class="text-sm text-slate-400">확정된 출전 포지션 기록이 없습니다.</p>';
@@ -4174,17 +4252,18 @@
 
     // 실제 현재 쿼터를 확정하는 것과 동일한 계산을 복사본에서만 수행한다.
     function buildNextQuarterPreview(target = state) {
-      const assignedIds = getQuarterAssignments(target).map(a => a.playerId);
-      if (!assignedIds.length) return null;
+      const assignments = getQuarterAssignments(target);
+      if (!assignments.length) return null;
       const sim = { ...target, players: target.players.map(p => ({ ...p })),
         lineup: { ...target.lineup }, rotationQueue: [...(target.rotationQueue || [])] };
-      advanceQuarterRotation(sim, assignedIds);
-      const selectedIds = selectRotationIds(sim);
+      advanceQuarterRotation(sim, assignments);
+      const plan = selectRotationPlan(sim);
+      const selectedIds = plan.selectedIds;
       const selectedSet = new Set(selectedIds);
       const players = new Map(sim.players.map(p => [p.id,p]));
       return {
         quarter: sim.quarter, selectedIds, ourPlayerLimit: normalizePlayerLimit(sim.ourPlayerLimit),
-        selected: selectedIds.map(id => ({ id, name: players.get(id).name, first: (players.get(id).quartersPlayed || 0) === 0, previousGk: id === sim.previousGkId })),
+        selected: selectedIds.map(id => ({ id, name: players.get(id).name, gk: id===plan.gkId, first: (id===plan.gkId?getGkQuarters(players.get(id)):getFieldQuarters(players.get(id)))===0 })),
         waiting: sim.rotationQueue.filter(id => !selectedSet.has(id)).map(id => ({ id, name: players.get(id).name }))
       };
     }
@@ -4202,8 +4281,8 @@
       const list = (rows, selected) => rows.map((p,i) => `<div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800">
         <span class="text-xs font-mono ${selected ? 'text-emerald-400' : 'text-slate-500'}">${i+1}</span>
         <span class="text-xs font-bold text-white">${escapeHtml(p.name)}</span>
-        ${p.previousGk ? '<span class="text-[9px] px-1 rounded bg-amber-500/20 text-amber-300">이전 GK 우선</span>' : ''}
-        ${p.first ? '<span class="text-[9px] px-1 rounded bg-emerald-500/20 text-emerald-300">첫 출전</span>' : ''}
+        ${p.gk ? '<span class="text-[9px] px-1 rounded bg-sky-500/20 text-sky-300">GK 예정</span>' : ''}
+        ${p.first ? `<span class="text-[9px] px-1 rounded bg-emerald-500/20 text-emerald-300">${p.gk?'GK':'필드'} 첫 출전</span>` : ''}
       </div>`).join('') || '<p class="text-xs text-slate-500 px-2 py-2">없음</p>';
       content.innerHTML = `<div class="grid grid-cols-2 gap-3">
         <section class="space-y-1.5 min-w-0"><h3 class="text-xs font-bold text-emerald-300">선발 예정 ${preview.selected.length}명</h3>${list(preview.selected,true)}</section>
@@ -4234,13 +4313,13 @@
       const el=id=>document.getElementById(id);
       el('quarterDeleteInfo').textContent=`${date} · ${g.label} · ${g.formation} · ${rows.length}명`+(match?' · vs '+match.opponent:'');
       const isToday=date===getTodayISO();
-      const adjustAllowed=isToday && rows.every(a=>(getPlayerById(a.playerId)?.quartersPlayed||0)>0);
+      const adjustAllowed=isToday && rows.every(a=>(isGkAppearance(a)?getGkQuarters(getPlayerById(a.playerId)):getFieldQuarters(getPlayerById(a.playerId)))>0);
       el('quarterDeleteAdjustArea').hidden=!isToday;
       el('quarterDeleteAdjust').checked=false;
       el('quarterDeleteAdjust').disabled=!adjustAllowed;
       el('quarterDeleteAdjustHint').textContent=adjustAllowed ?
         '이 기록이 현재 경기 진행 상태의 출전 횟수에 포함된 경우만 선택하세요. 당일 초기화 이후의 이전 테스트 이력이라면 선택하지 마세요.' :
-        '출전 횟수가 0인 선수가 있어 이력만 삭제할 수 있습니다.';
+        '해당 포지션의 출전 횟수가 0인 선수가 있어 이력만 삭제할 수 있습니다.';
       const undo=state.lastQuarterUndo;
       const isLast=undo?.confirmationId===g.id;
       el('quarterDeleteUndoHint').hidden=!isLast;
@@ -4343,13 +4422,16 @@
         const checkedTime = log?.checkedInAt ? Date.parse(log.checkedInAt) : NaN;
         const cells = columns.map(g => {
           const a = g.byPlayer.get(p.id);
-          if (a) return { kind:'played', position:a.position, slotId:a.slotId, formation:a.formation };
+          if (a) return { kind:'played', position:a.position, slotId:a.slotId, formation:a.formation, isGk:isGkAppearance(a) };
           if (log?.status && log.checkedOutAt && Number.isFinite(Date.parse(log.checkedOutAt)) && Date.parse(log.checkedOutAt) <= Date.parse(g.confirmedAt) && !(log.departureEffectiveQuarter === log.checkOutQuarter+1 && g.quarter === log.checkOutQuarter)) return {kind:'departed'};
           if (!log?.status || !Number.isFinite(checkedTime) || !Number.isFinite(Date.parse(g.confirmedAt))) return { kind:'unknown' };
           if (checkedTime > Date.parse(g.confirmedAt)) return { kind:'before' };
           return { kind:'waiting' };
         });
-        return { id:p.id, name:p.name, isMercenary:!!p.isMercenary, log, checkedTime, cells, total:cells.filter(c=>c.kind==='played').length };
+        const played = cells.filter(c=>c.kind==='played');
+        const gkTotal = played.filter(c=>c.isGk).length;
+        return { id:p.id, name:p.name, isMercenary:!!p.isMercenary, log, checkedTime, cells,
+          fieldTotal:played.length-gkTotal, gkTotal, total:played.length };
       }).sort((a,b)=>{
         const at = Number.isFinite(a.checkedTime) ? a.checkedTime : Infinity;
         const bt = Number.isFinite(b.checkedTime) ? b.checkedTime : Infinity;
@@ -4373,20 +4455,20 @@
       const r = buildQuarterRecords(activeQuarterRecordsDate);
       summary.innerHTML = [['출석 확인',r.attendanceCount,'명'],['확정 출전 선수',r.playedCount,'명'],['확정 쿼터',r.columns.length,'Q']].map(([label,n,unit])=>`<div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><p class="text-xs text-slate-400">${label}</p><p class="text-lg font-extrabold text-white">${n}<span class="text-xs ml-1 text-slate-400">${unit}</span></p></div>`).join('');
       const byMatch = new Map(state.matches.map(m=>[m.id,m]));
-      head.innerHTML = `<tr><th>선수</th><th>최초 출석 체크</th>${r.columns.map(g=>`<th class="text-center"><span class="font-extrabold text-white">${escapeHtml(g.label)}</span><span class="block text-[10px] font-normal text-slate-400">${escapeHtml(formatCheckInTime(g.confirmedAt))}</span><span class="block text-[10px] font-normal text-slate-400" title="${escapeHtml(byMatch.get(g.matchId)?.opponent||'')}">${escapeHtml(g.formation)} · ${g.byPlayer.size}/${g.ourPlayerLimit}명</span>${canDeleteQuarterRecords()?`<button type="button" data-delete-quarter="${escapeHtml(g.id)}" aria-label="${escapeHtml(g.label)} 기록 삭제" class="mt-1 px-2 py-1 rounded-md bg-rose-600/20 text-rose-300 text-[10px] font-bold">삭제</button>`:''}</th>`).join('')}<th class="text-right">합계</th></tr>`;
+      head.innerHTML = `<tr><th>선수</th><th>최초 출석 체크</th>${r.columns.map(g=>`<th class="text-center"><span class="font-extrabold text-white">${escapeHtml(g.label)}</span><span class="block text-[10px] font-normal text-slate-400">${escapeHtml(formatCheckInTime(g.confirmedAt))}</span><span class="block text-[10px] font-normal text-slate-400" title="${escapeHtml(byMatch.get(g.matchId)?.opponent||'')}">${escapeHtml(g.formation)} · ${g.byPlayer.size}/${g.ourPlayerLimit}명</span>${canDeleteQuarterRecords()?`<button type="button" data-delete-quarter="${escapeHtml(g.id)}" aria-label="${escapeHtml(g.label)} 기록 삭제" class="mt-1 px-2 py-1 rounded-md bg-rose-600/20 text-rose-300 text-[10px] font-bold">삭제</button>`:''}</th>`).join('')}<th class="text-center text-emerald-300">필드</th><th class="text-center text-sky-300">GK</th><th class="text-right">합계</th></tr>`;
       body.innerHTML = r.rows.map(p=>{
         const t = formatCheckInTime(p.log?.checkedInAt);
         const arrival = t ? `<strong class="font-mono text-white">${escapeHtml(t)}</strong><span class="block text-[10px] text-slate-400">${p.log.checkInQuarter ? p.log.checkInQuarter+'Q 체크' : '쿼터 미기록'}${p.log.checkInOrder ? ' · '+p.log.checkInOrder+'번' : ''}</span>` : '<span class="text-slate-500">시점 미기록</span>';
         const cells = p.cells.map(c=>{
-          if (c.kind==='played') return `<td class="text-center"><span class="inline-block px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 font-bold" title="${escapeHtml(c.slotId+' · '+c.formation)}">${escapeHtml(c.position)}</span></td>`;
+          if (c.kind==='played') return `<td class="text-center"><span class="inline-block px-2 py-1 rounded-lg ${c.isGk?'bg-sky-600/20 text-sky-300':'bg-emerald-600/20 text-emerald-300'} font-bold" title="${escapeHtml(c.slotId+' · '+c.formation)}">${escapeHtml(c.position)}</span></td>`;
           if (c.kind==='before') return '<td class="text-center"><span class="text-amber-300 text-[10px]">출석 전</span></td>';
           if (c.kind==='departed') return '<td class="text-center"><span class="text-orange-300 text-[10px]">귀가 후</span></td>';
           if (c.kind==='waiting') return '<td class="text-center text-slate-500" title="확정 출전 기록 없음">—</td>';
           return '<td class="text-center text-slate-500" title="출석 시점 미기록">?</td>';
         }).join('');
-        return `<tr><td>${p.isMercenary ? `<span class="font-bold text-white">${escapeHtml(p.name)}</span> <span class="text-amber-300 text-[10px]">용병</span>` : `<button type="button" class="font-bold text-white hover:text-emerald-300" data-record-player="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>`}</td><td>${arrival}${p.log?.checkedOutAt ? `<span class="block text-orange-300 text-[10px]">${escapeHtml(formatCheckInTime(p.log.checkedOutAt))} 귀가 · ${p.log.departureEffectiveQuarter || p.log.checkOutQuarter}Q부터 제외</span>` : ''}${p.log && !p.log.status ? '<span class="block text-rose-300 text-[10px]">출석 X로 기록됨</span>' : ''}</td>${cells}<td class="text-right text-emerald-300 font-bold">${p.total}Q</td></tr>`;
-      }).join('') || `<tr><td colspan="${3+r.columns.length}" class="text-center text-slate-400">해당 날짜의 출석/출전 기록이 없습니다.</td></tr>`;
-      if (!r.columns.length && r.rows.length) body.innerHTML += '<tr><td colspan="3" class="text-center text-slate-400">확정된 쿼터 기록이 없습니다.</td></tr>';
+        return `<tr><td>${p.isMercenary ? `<span class="font-bold text-white">${escapeHtml(p.name)}</span> <span class="text-amber-300 text-[10px]">용병</span>` : `<button type="button" class="font-bold text-white hover:text-emerald-300" data-record-player="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>`}</td><td>${arrival}${p.log?.checkedOutAt ? `<span class="block text-orange-300 text-[10px]">${escapeHtml(formatCheckInTime(p.log.checkedOutAt))} 귀가 · ${p.log.departureEffectiveQuarter || p.log.checkOutQuarter}Q부터 제외</span>` : ''}${p.log && !p.log.status ? '<span class="block text-rose-300 text-[10px]">출석 X로 기록됨</span>' : ''}</td>${cells}<td class="text-center text-emerald-300 font-bold">${p.fieldTotal}Q</td><td class="text-center text-sky-300 font-bold">${p.gkTotal}Q</td><td class="text-right text-slate-200 font-bold">${p.total}Q</td></tr>`;
+      }).join('') || `<tr><td colspan="${5+r.columns.length}" class="text-center text-slate-400">해당 날짜의 출석/출전 기록이 없습니다.</td></tr>`;
+      if (!r.columns.length && r.rows.length) body.innerHTML += '<tr><td colspan="5" class="text-center text-slate-400">확정된 쿼터 기록이 없습니다.</td></tr>';
     }
 
     function getMemberType(player) {
@@ -4729,7 +4811,7 @@
       if (!p?.isMercenary || isOperationalPlayer(p,today)) return;
       // 동일 ID에 새 일자의 출석을 추가하여 과거 기록과 이름을 그대로 연결한다.
       p.mercenaryActiveDate = today;
-      p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0;
+      p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0; p.gkQuartersPlayed = 0;
       checkInPlayer(p);
       const log = getDeparture(id);
       if (log) { log.checkedOutAt = null; log.checkOutQuarter = null; log.departureEffectiveQuarter = null; }
@@ -4791,7 +4873,7 @@
           if (canViewStats()) p.stats = { ...p.stats, ...stats };
         }
       } else {
-        const player = { id: 'p_' + Date.now() + '_' + crypto.randomUUID(), name, pos, isMercenary, mercenaryActiveDate: isMercenary ? getTodayISO() : null, stats, present: false, arrivalOrder: null, quartersPlayed: 0 };
+        const player = { id: 'p_' + Date.now() + '_' + crypto.randomUUID(), name, pos, isMercenary, mercenaryActiveDate: isMercenary ? getTodayISO() : null, stats, present: false, arrivalOrder: null, quartersPlayed: 0, gkQuartersPlayed: 0 };
         state.players.push(player);
         checkInPlayer(player);
       }
@@ -4947,6 +5029,7 @@
       document.getElementById('navWinRatesBtn').addEventListener('click',()=>switchMainTab('winrates'));
       document.getElementById('winRateSearchInput').addEventListener('input',()=>renderWinRates());
       document.getElementById('winRateSortSelect').addEventListener('change',()=>renderWinRates());
+      document.getElementById('winRateRoleSelect').addEventListener('change',()=>renderWinRates());
       document.getElementById('formationWinRateSortSelect').addEventListener('change',()=>renderWinRates());
       document.getElementById('openWinRateImageBtn').addEventListener('click',()=>openSeasonStatsImage('winrate'));
       document.getElementById('openAttendanceRateImageBtn').addEventListener('click',()=>openSeasonStatsImage('attendance'));

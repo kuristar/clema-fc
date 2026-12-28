@@ -435,7 +435,7 @@
           <div id="matchesListContainer" class="space-y-2"></div>
         </section>
         <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-          <h2 class="text-sm font-extrabold text-white">시즌 공격포인트 랭킹 (G+A)</h2>
+          <h2 class="text-sm font-extrabold text-white">시즌 회원 공격포인트 랭킹 (G+A)</h2>
           <div id="leaderboardContainer" class="space-y-2"></div>
         </section>
       </div>
@@ -552,9 +552,6 @@
           <select id="memberRoleFilter" aria-label="회원구분 필터" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
             <option value="all">전체 구분</option><option>고문</option><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option>일반</option><option>정성회원</option>
           </select>
-          <select id="memberRosterFilter" aria-label="회원 및 용병 필터" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
-            <option value="all">전체 선수</option><option value="member">회원만</option><option value="mercenary">용병만</option>
-          </select>
         </div>
         <div id="memberResults">
           <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-800">
@@ -618,9 +615,6 @@
         </label>
         <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">포지션
           <select id="memberPositionInput" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"></select>
-        </label>
-        <label class="flex items-end pb-2.5 gap-2 text-xs font-bold text-amber-300">
-          <input id="memberMercenaryInput" type="checkbox" class="rounded"/> 용병
         </label>
       </div>
       <label class="block space-y-1.5 text-xs font-bold text-slate-300">연락처
@@ -1288,7 +1282,6 @@
       document.getElementById('rosterSearchInput').value = '';
       document.getElementById('memberSearchInput').value = '';
       document.getElementById('memberRoleFilter').value = 'all';
-      document.getElementById('memberRosterFilter').value = 'all';
       document.getElementById('winRateSearchInput').value = '';
       document.getElementById('winRateSortSelect').value = 'rate';
       document.getElementById('formationWinRateSortSelect').value = 'rate';
@@ -1358,9 +1351,9 @@
       const showStats = canViewStats();
       const addPlayer=document.getElementById('addPlayerBtn'),addMember=document.getElementById('addMemberBtn');
       addPlayer.hidden = !canRegisterPlayer(true);
-      addMember.hidden = !canRegisterPlayer(true);
+      addMember.hidden = !canManagePlayers();
       addPlayer.textContent = canManagePlayers() ? '+ 선수/용병' : '+ 용병';
-      addMember.textContent = canManagePlayers() ? '+ 회원 등록' : '+ 용병 등록';
+      addMember.textContent = '+ 회원 등록';
       ['teamOvrWrap','playerRecordsModeBar','playerModalStatsHeader','statSlidersContainer'].forEach(id => {
         document.getElementById(id).hidden = !showStats;
       });
@@ -2750,7 +2743,7 @@
               </button>
               <div class="min-w-0">
                 <div class="flex items-center gap-1">
-                  <button type="button" data-action="records" data-id="${escapeHtml(p.id)}" title="선수별 기록 보기" class="text-xs font-bold text-white truncate hover:text-emerald-300 underline decoration-dotted underline-offset-2">${escapeHtml(p.name)}</button>
+                  ${p.isMercenary ? `<span class="text-xs font-bold text-white truncate">${escapeHtml(p.name)}</span>` : `<button type="button" data-action="records" data-id="${escapeHtml(p.id)}" title="선수별 기록 보기" class="text-xs font-bold text-white truncate hover:text-emerald-300 underline decoration-dotted underline-offset-2">${escapeHtml(p.name)}</button>`}
                   ${p.isMercenary ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">용병</span>' : ''}
                   ${p.present && departure ? `<span class="shrink-0 text-[9px] px-1 py-0.5 rounded bg-orange-500/20 text-orange-300 font-bold" title="${escapeHtml(formatCheckInTime(departure.checkedOutAt))} 귀가">${available ? '귀가 예정' : '귀가'}</span>` : ''}
                 </div>
@@ -2767,7 +2760,7 @@
       }).join('');
     }
 
-    // 출석현황과 시즌별 승률의 회원 통계는 현재 용병으로 등록된 선수를 제외한다.
+    // 회원현황, 선수별 기록·능력치·시즌 통계는 현재 용병으로 등록된 선수를 제외한다.
     // 전술판 및 실제 경기/출석 원본 기록은 변경하지 않는다.
     function getMemberPlayers(target = state) {
       return target.players.filter(p=>!p.isMercenary);
@@ -3490,7 +3483,7 @@
         </div>`).join('') || '<p class="text-xs text-slate-500 text-center py-4">등록된 경기가 없습니다.</p>';
 
       const statsMap = Object.create(null);
-      state.players.forEach(p => { statsMap[p.id] = { id: p.id, name: p.name, g: 0, a: 0 }; });
+      getMemberPlayers().forEach(p => { statsMap[p.id] = { id: p.id, name: p.name, g: 0, a: 0 }; });
       state.matchEvents.forEach(ev => {
         if (!matchIds.has(ev.matchId) || !statsMap[ev.playerId]) return;
         if (ev.eventType === 'goal') statsMap[ev.playerId].g++;
@@ -3501,7 +3494,7 @@
         <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
           <span><strong class="text-emerald-400 mr-2">${i + 1}위</strong><button type="button" data-record-player="${escapeHtml(r.id)}" class="font-bold text-white hover:text-emerald-300">${escapeHtml(r.name)}</button></span>
           <span class="font-mono text-slate-300">${r.g}골 · ${r.a}도움 (<strong class="text-amber-300">${r.g + r.a}P</strong>)</span>
-        </div>`).join('') || '<p class="text-xs text-slate-500 text-center py-4">아직 공격포인트 기록이 없습니다.</p>';
+        </div>`).join('') || '<p class="text-xs text-slate-500 text-center py-4">아직 회원 공격포인트 기록이 없습니다.</p>';
     }
 
     function renderTodayOpponents() {
@@ -3680,7 +3673,8 @@
     }
 
     function selectRecordPlayer(playerId) {
-      if (!getPlayerById(playerId)) return false;
+      const player = getPlayerById(playerId);
+      if (!player || player.isMercenary) return false;
       if (recordStatsEditor && recordStatsEditor.playerId !== playerId) {
         if (recordStatsDirty() && !confirm('저장하지 않은 능력치 수정 내용이 있습니다. 취소하고 다른 선수 기록을 볼까요?')) return false;
         recordStatsEditor = null;
@@ -3692,7 +3686,7 @@
     function beginRecordStatsEdit() {
       if (!canViewStats() || !isSupabaseConnected || exclusiveBusy || recordStatsEditor) return;
       const player = getPlayerById(activeRecordPlayerId);
-      if (!player) return;
+      if (!player || player.isMercenary) return;
       recordStatsEditor = {
         playerId: player.id,
         original: { ...player.stats },
@@ -3712,7 +3706,7 @@
       const editor = recordStatsEditor;
       if (!canViewStats() || !isSupabaseConnected || exclusiveBusy || editor?.playerId !== playerId || activeRecordPlayerId !== playerId) return false;
       const player = getPlayerById(playerId);
-      if (!player) { cancelRecordStatsEdit(); return false; }
+      if (!player || player.isMercenary) { recordStatsEditor = null; renderPlayerRecords(); return false; }
       const stats = Object.fromEntries(STAT_META.map(({ key }) => [key, Number(editor.draft[key])]));
       if (!isValidPlayerStats(stats)) {
         showToast('능력치는 1~10 사이 정수로 입력하세요.', 'warn');
@@ -3764,7 +3758,7 @@
     function sortedAbilityPlayers() {
       const { key, direction } = abilityOverviewSort;
       const compareName = (a, b) => a.name.localeCompare(b.name, 'ko') || a.id.localeCompare(b.id);
-      return [...state.players].sort((a, b) => {
+      return getMemberPlayers().sort((a, b) => {
         if (key === 'name') return direction * compareName(a, b);
         return direction * (abilityValue(a,key) - abilityValue(b,key)) || compareName(a, b);
       });
@@ -3777,7 +3771,7 @@
       const download = document.getElementById('openAbilityImageBtn');
       if (!head || !body || !count) return;
       download.hidden = !canViewStats();
-      download.disabled = !canViewStats() || !state.players.length;
+      download.disabled = !canViewStats() || !getMemberPlayers().length;
       if (!canViewStats()) { head.textContent = ''; body.textContent = ''; count.textContent = ''; return; }
       const players = sortedAbilityPlayers();
       count.textContent = `${players.length}명`;
@@ -3893,7 +3887,7 @@
       if(dialog.open)dialog.close();
     }
     async function openAbilityImage() {
-      if (!canViewStats() || !isSupabaseConnected || !state.players.length || exclusiveBusy) return;
+      if (!canViewStats() || !isSupabaseConnected || !getMemberPlayers().length || exclusiveBusy) return;
       const token=++abilityImageGeneration,epoch=authEpoch;
       const current=()=>token===abilityImageGeneration && epoch===authEpoch && canViewStats() && isSupabaseConnected;
       const dialog=document.getElementById('abilityImageDialog');
@@ -3964,12 +3958,15 @@
       const summary = document.getElementById('playerRecordSummary');
       const positionSummary = document.getElementById('playerPositionSummary');
       const history = document.getElementById('playerRecordHistory');
-      const players = [...state.players].sort((a,b) => a.name.localeCompare(b.name, 'ko'));
-      if (!players.some(p => p.id === activeRecordPlayerId)) activeRecordPlayerId = players[0]?.id || null;
-      select.innerHTML = players.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}${p.isMercenary ? ' (용병)' : ''}</option>`).join('');
+      const players = getMemberPlayers().sort((a,b) => a.name.localeCompare(b.name, 'ko'));
+      if (!players.some(p => p.id === activeRecordPlayerId)) {
+        activeRecordPlayerId = players[0]?.id || null;
+        recordStatsEditor = null;
+      }
+      select.innerHTML = players.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
       select.value = activeRecordPlayerId || '';
       if (!activeRecordPlayerId) {
-        summary.innerHTML = '<p class="text-sm text-slate-400">등록된 선수가 없습니다.</p>';
+        summary.innerHTML = '<p class="text-sm text-slate-400">등록된 회원이 없습니다.</p>';
         renderRecordStats(null);
         positionSummary.textContent = '';
         history.textContent = '';
@@ -3988,7 +3985,7 @@
       ];
       summary.innerHTML = `<div class="flex items-center gap-2 mb-3">
         <strong class="text-xl font-extrabold text-white">${escapeHtml(player.name)}</strong>
-        <span class="text-xs text-slate-400">선호 ${escapeHtml(player.pos)} · ${player.isMercenary ? '용병' : '정회원'} · ${year ? escapeHtml(year)+'년' : '전체 기간'}</span>
+        <span class="text-xs text-slate-400">선호 ${escapeHtml(player.pos)} · 정회원 · ${year ? escapeHtml(year)+'년' : '전체 기간'}</span>
       </div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${items.map(([label,n,unit],i) => `<div class="min-w-0 rounded-xl bg-slate-950 border border-slate-800 p-3">
         <p class="text-xs text-slate-400">${label}</p><p class="text-xl font-extrabold ${i===6?'text-amber-300':'text-white'}">${n}<span class="text-xs ml-1 text-slate-400">${unit}</span></p>
       </div>`).join('')}</div>` +
@@ -4305,7 +4302,7 @@
           if (checkedTime > Date.parse(g.confirmedAt)) return { kind:'before' };
           return { kind:'waiting' };
         });
-        return { id:p.id, name:p.name, log, checkedTime, cells, total:cells.filter(c=>c.kind==='played').length };
+        return { id:p.id, name:p.name, isMercenary:!!p.isMercenary, log, checkedTime, cells, total:cells.filter(c=>c.kind==='played').length };
       }).sort((a,b)=>{
         const at = Number.isFinite(a.checkedTime) ? a.checkedTime : Infinity;
         const bt = Number.isFinite(b.checkedTime) ? b.checkedTime : Infinity;
@@ -4340,7 +4337,7 @@
           if (c.kind==='waiting') return '<td class="text-center text-slate-500" title="확정 출전 기록 없음">—</td>';
           return '<td class="text-center text-slate-500" title="출석 시점 미기록">?</td>';
         }).join('');
-        return `<tr><td><button type="button" class="font-bold text-white hover:text-emerald-300" data-record-player="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button></td><td>${arrival}${p.log?.checkedOutAt ? `<span class="block text-orange-300 text-[10px]">${escapeHtml(formatCheckInTime(p.log.checkedOutAt))} 귀가 · ${p.log.departureEffectiveQuarter || p.log.checkOutQuarter}Q부터 제외</span>` : ''}${p.log && !p.log.status ? '<span class="block text-rose-300 text-[10px]">출석 X로 기록됨</span>' : ''}</td>${cells}<td class="text-right text-emerald-300 font-bold">${p.total}Q</td></tr>`;
+        return `<tr><td>${p.isMercenary ? `<span class="font-bold text-white">${escapeHtml(p.name)}</span> <span class="text-amber-300 text-[10px]">용병</span>` : `<button type="button" class="font-bold text-white hover:text-emerald-300" data-record-player="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>`}</td><td>${arrival}${p.log?.checkedOutAt ? `<span class="block text-orange-300 text-[10px]">${escapeHtml(formatCheckInTime(p.log.checkedOutAt))} 귀가 · ${p.log.departureEffectiveQuarter || p.log.checkOutQuarter}Q부터 제외</span>` : ''}${p.log && !p.log.status ? '<span class="block text-rose-300 text-[10px]">출석 X로 기록됨</span>' : ''}</td>${cells}<td class="text-right text-emerald-300 font-bold">${p.total}Q</td></tr>`;
       }).join('') || `<tr><td colspan="${3+r.columns.length}" class="text-center text-slate-400">해당 날짜의 출석/출전 기록이 없습니다.</td></tr>`;
       if (!r.columns.length && r.rows.length) body.innerHTML += '<tr><td colspan="3" class="text-center text-slate-400">확정된 쿼터 기록이 없습니다.</td></tr>';
     }
@@ -4352,22 +4349,19 @@
     function renderMemberList() {
       const search = document.getElementById('memberSearchInput').value.trim().toLocaleLowerCase('ko');
       const type = document.getElementById('memberRoleFilter').value || 'all';
-      const rosterType = document.getElementById('memberRosterFilter').value || 'all';
-      const rows = state.players.filter(p => {
+      const members = getMemberPlayers();
+      const rows = members.filter(p => {
         if (type !== 'all' && getMemberType(p) !== type) return false;
-        if (rosterType === 'member' && p.isMercenary) return false;
-        if (rosterType === 'mercenary' && !p.isMercenary) return false;
         const phoneDigits = String(p.phone ?? '').replace(/\D/g, '');
         const digits = search.replace(/\D/g, '');
         return !search || [p.name,p.jerseyNumber,p.phone,p.uniformSize,p.birthYear,getMemberType(p)]
           .some(v => String(v ?? '').toLocaleLowerCase('ko').includes(search)) ||
           (/^[\d\s()+-]+$/.test(search) && !!digits && phoneDigits.includes(digits));
       }).sort((a,b) => a.name.localeCompare(b.name,'ko'));
-      const regularCount = state.players.filter(p => !p.isMercenary).length;
       document.getElementById('memberSummary').textContent =
-        `전체 ${state.players.length}명 · 회원 ${regularCount}명 · 용병 ${state.players.length-regularCount}명 · 조회 ${rows.length}명`;
+        `회원 ${members.length}명 · 조회 ${rows.length}명`;
       const val = v => v == null || v === '' ? '<span class="text-slate-500">—</span>' : escapeHtml(v);
-      const name = p => `<span class="font-bold text-white">${escapeHtml(p.name)}</span>${p.isMercenary ? '<span class="ml-1 text-[10px] text-amber-300">용병</span>' : ''}`;
+      const name = p => `<span class="font-bold text-white">${escapeHtml(p.name)}</span>`;
       const actions = p => `<div class="flex justify-end gap-1.5">
         <button type="button" class="px-3 py-1.5 rounded-lg border border-emerald-600/50 text-emerald-300 text-xs font-bold" data-member-action="edit" data-id="${escapeHtml(p.id)}">수정</button>
         ${canDeletePlayer(p) ? `<button type="button" class="px-3 py-1.5 rounded-lg border border-rose-600/40 text-rose-300 text-xs font-bold" data-member-action="delete" data-id="${escapeHtml(p.id)}">삭제</button>` : ''}
@@ -4398,11 +4392,11 @@
     function openMemberProfile(pid = null) {
       if (!isSupabaseConnected || exclusiveBusy) return;
       const p = pid ? getPlayerById(pid) : null;
-      if (!canRegisterPlayer(true) || (pid && !p)) return;
+      if (pid ? (!p || p.isMercenary || !canEditPlayerCategory(p, false)) : !canManagePlayers()) return;
       const el = id => document.getElementById(id);
       memberCreating = !p;
       el('memberProfileId').value = p?.id || ('p_' + Date.now() + '_' + crypto.randomUUID());
-      el('memberProfileTitle').textContent = p ? (p.isMercenary ? '용병 정보 수정' : '회원 정보 수정') : (canManagePlayers() ? '회원 등록' : '용병 등록');
+      el('memberProfileTitle').textContent = p ? '회원 정보 수정' : '회원 등록';
       el('memberNameInput').value = p?.name || '';
       el('memberJerseyInput').value = p?.jerseyNumber ?? '';
       el('memberSizeInput').value = p?.uniformSize ?? '';
@@ -4412,9 +4406,6 @@
       const positions = [...new Set([...Object.keys(POS_ROLE_MAP), ...(p?.pos ? [p.pos] : [])])];
       el('memberPositionInput').innerHTML = positions.map(pos => `<option value="${escapeHtml(pos)}">${escapeHtml(pos)}</option>`).join('');
       el('memberPositionInput').value = p?.pos || 'CM';
-      const category=el('memberMercenaryInput');
-      category.checked = p ? !!p.isMercenary : !canManagePlayers();
-      category.disabled = !canManagePlayers();
       el('memberPhoneInput').value = p?.phone ?? '';
       el('memberProfileStatus').textContent = p ? '' : '출석 미체크 상태로 등록됩니다.';
       el('saveMemberProfileBtn').disabled = false;
@@ -4427,8 +4418,6 @@
       el('memberProfileForm').reset();
       ['memberProfileId','memberNameInput','memberJerseyInput','memberSizeInput','memberBirthYearInput','memberPhoneInput'].forEach(id=>{el(id).value='';});
       el('memberPositionInput').innerHTML = '';
-      el('memberMercenaryInput').checked = false;
-      el('memberMercenaryInput').disabled = false;
       el('memberProfileStatus').textContent = '';
       el('saveMemberProfileBtn').disabled = false;
       memberCreating = false;
@@ -4441,7 +4430,7 @@
       const status = el('memberProfileStatus'), btn = el('saveMemberProfileBtn'), shell = el('appShell');
       const create = memberCreating, id = el('memberProfileId').value;
       const existing = create ? null : getPlayerById(id);
-      if (create ? !canRegisterPlayer(true) : !existing) return;
+      if (create ? !canManagePlayers() : (!existing || existing.isMercenary)) return;
       const name = el('memberNameInput').value.trim(), pos = el('memberPositionInput').value;
       const jersey = el('memberJerseyInput').value.trim(), size = el('memberSizeInput').value.trim();
       const birthText = el('memberBirthYearInput').value.trim(), birth = birthText ? Number(birthText) : null;
@@ -4452,9 +4441,9 @@
         status.textContent = '이름, 등번호(숫자 1~3자리), 출생연도 등 입력값을 확인하세요.';
         return;
       }
-      const mercenary = el('memberMercenaryInput').checked;
+      const mercenary = false;
       if (create ? !canRegisterPlayer(mercenary) : !canEditPlayerCategory(existing, mercenary)) {
-        status.textContent = '일반 운영진은 용병만 등록할 수 있으며 기존 선수의 회원/용병 구분을 변경할 수 없습니다.';
+        status.textContent = '회원 등록 또는 수정 권한을 확인하세요.';
         return;
       }
       const epoch = authEpoch;
@@ -4504,7 +4493,7 @@
       if (!isSupabaseConnected || exclusiveBusy) return;
       const p = getPlayerById(id);
       if (!canDeletePlayer(p)) return;
-      if (!confirm(`${p.name} ${p.isMercenary ? '용병' : '회원'}을(를) 삭제할까요?\n선수 명단과 해당 선수의 출전 이력 등 연결된 기록이 삭제될 수 있습니다. 계속하시겠습니까?`)) return;
+      if (!confirm(`${p.name} ${p.isMercenary ? '용병' : '회원'}을(를) 삭제할까요?\n선수를 실제 삭제하면 과거 쿼터 출전 이력도 삭제됩니다. 출석 및 득점/도움 기록은 DB 연결 설정에 따라 함께 삭제되거나 이름을 확인할 수 없게 될 수 있습니다. 계속하시겠습니까?`)) return;
       await runDelete('player', id);
     }
 
@@ -4905,7 +4894,6 @@
       document.getElementById('navMembersBtn').addEventListener('click',()=>switchMainTab('members'));
       document.getElementById('memberSearchInput').addEventListener('input',renderMemberList);
       document.getElementById('memberRoleFilter').addEventListener('change',renderMemberList);
-      document.getElementById('memberRosterFilter').addEventListener('change',renderMemberList);
       document.getElementById('addMemberBtn').addEventListener('click',()=>openMemberProfile());
       document.getElementById('memberResults').addEventListener('click',async e=>{
         const b=e.target.closest('button[data-member-action]');

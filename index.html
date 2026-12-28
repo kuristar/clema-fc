@@ -152,6 +152,10 @@
     #abilityImageDialog[open] { display:flex; flex-direction:column; }
     #abilityImageDialog::backdrop { background: rgba(0,0,0,.75); }
     #abilityImageScroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+    #memberImageDialog { width:min(94vw,820px); max-height:92vh; max-height:92dvh; margin:auto; padding:0; border:1px solid #334155; border-radius:16px; color:#f8fafc; background:#0f172a; overflow:hidden; }
+    #memberImageDialog[open] { display:flex; flex-direction:column; }
+    #memberImageDialog::backdrop { background:rgba(0,0,0,.75); }
+    #memberImageScroll { min-height:0; overflow:auto; overscroll-behavior:contain; }
     #seasonStatsImageDialog { width:min(94vw,660px); max-height:92vh; max-height:92dvh; margin:auto; padding:0; border:1px solid #334155; border-radius:16px; color:#f8fafc; background:#0f172a; overflow:hidden; }
     #seasonStatsImageDialog[open] { display:flex; flex-direction:column; }
     #seasonStatsImageDialog::backdrop { background:rgba(0,0,0,.75); }
@@ -551,7 +555,10 @@
             <h2 class="text-base font-extrabold text-white">회원 현황</h2>
             <p id="memberSummary" class="text-xs text-slate-400 mt-1" aria-live="polite"></p>
           </div>
-          <button id="addMemberBtn" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 회원 등록</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="openMemberImageBtn" type="button" disabled class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-bold hover:bg-slate-700 disabled:opacity-40">이미지 저장 / 공유</button>
+            <button id="addMemberBtn" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 회원 등록</button>
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <input id="memberSearchInput" type="search" autocomplete="off" placeholder="이름 · 등번호 · 연락처 검색" aria-label="회원 검색" class="flex-1 min-w-[160px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"/>
@@ -559,11 +566,28 @@
             <option value="all">전체 구분</option><option>고문</option><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option>일반</option><option>정성회원</option>
           </select>
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="memberSortSelect" class="text-xs font-bold text-slate-400">정렬</label>
+          <select id="memberSortSelect" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="name">이름</option><option value="jerseyNumber">등번호</option><option value="uniformSize">유니폼 상의</option><option value="uniformBottomSize">유니폼 하의</option><option value="birthYear">출생연도</option><option value="memberType">회원구분</option><option value="pos">포지션</option><option value="phone">연락처</option>
+          </select>
+          <button id="memberSortDirectionBtn" type="button" class="shrink-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 hover:text-emerald-300" aria-label="정렬 방향 변경: 현재 오름차순">오름차순 ▲</button>
+        </div>
         <div id="memberResults">
           <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-800">
-            <table class="w-full min-w-[780px] text-xs text-left border-collapse whitespace-nowrap">
+            <table class="w-full min-w-[880px] text-xs text-left border-collapse whitespace-nowrap">
               <thead class="bg-slate-950 text-slate-400">
-                <tr><th scope="col" class="py-3 px-3">이름</th><th scope="col" class="py-3 px-2 text-center">등번호</th><th scope="col" class="py-3 px-2">유니폼</th><th scope="col" class="py-3 px-2">출생연도</th><th scope="col" class="py-3 px-2">회원구분</th><th scope="col" class="py-3 px-2">포지션</th><th scope="col" class="py-3 px-2">연락처</th><th scope="col" class="py-3 px-3 text-right">관리</th></tr>
+                <tr>
+                  <th scope="col" class="py-3 px-3" data-member-sort-field="name" aria-sort="ascending"><button type="button" data-member-sort="name" class="font-bold whitespace-nowrap hover:text-emerald-300" aria-label="이름 정렬">이름 <span aria-hidden="true" data-member-sort-indicator>▲</span></button></th>
+                  <th scope="col" class="py-3 px-2 text-center" data-member-sort-field="jerseyNumber"><button type="button" data-member-sort="jerseyNumber" class="font-bold whitespace-nowrap hover:text-emerald-300" aria-label="등번호 정렬">등번호 <span aria-hidden="true" data-member-sort-indicator>↕</span></button></th>
+                  <th scope="col" class="py-3 px-2" data-member-sort-field="uniformSize"><button type="button" data-member-sort="uniformSize" class="font-bold whitespace-nowrap hover:text-emerald-300" aria-label="유니폼 상의 정렬">상의 <span aria-hidden="true" data-member-sort-indicator>↕</span></button></th>
+                  <th scope="col" class="py-3 px-2" data-member-sort-field="uniformBottomSize"><button type="button" data-member-sort="uniformBottomSize" class="font-bold whitespace-nowrap hover:text-emerald-300" aria-label="유니폼 하의 정렬">하의 <span aria-hidden="true" data-member-sort-indicator>↕</span></button></th>
+                  <th scope="col" class="py-3 px-2" data-member-sort-field="birthYear"><button type="button" data-member-sort="birthYear" class="font-bold whitespace-nowrap hover:text-emerald-300" aria-label="출생연도 정렬">출생연도 <span aria-hidden="true" data-member-sort-indicator>↕</span></button></th>
+                  <th scope="col" class="py-3 px-2" data-member-sort-field="memberType"><button type="button" data-member-sort="memberType" class="font-bold whitespace-nowrap hover:text-emerald-300" aria-label="회원구분 정렬">회원구분 <span aria-hidden="true" data-member-sort-indicator>↕</span></button></th>
+                  <th scope="col" class="py-3 px-2" data-member-sort-field="pos"><button type="button" data-member-sort="pos" class="font-bold whitespace-nowrap hover:text-emerald-300" aria-label="포지션 정렬">포지션 <span aria-hidden="true" data-member-sort-indicator>↕</span></button></th>
+                  <th scope="col" class="py-3 px-2" data-member-sort-field="phone"><button type="button" data-member-sort="phone" class="font-bold whitespace-nowrap hover:text-emerald-300" aria-label="연락처 정렬">연락처 <span aria-hidden="true" data-member-sort-indicator>↕</span></button></th>
+                  <th scope="col" class="py-3 px-3 text-right">관리</th>
+                </tr>
               </thead>
               <tbody id="memberTableBody"></tbody>
             </table>
@@ -620,12 +644,15 @@
         <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">등번호
           <input id="memberJerseyInput" type="text" inputmode="numeric" maxlength="3" pattern="[0-9]{1,3}" placeholder="예: 07" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
         </label>
-        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">유니폼 사이즈
+        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">출생연도
+          <input id="memberBirthYearInput" type="number" inputmode="numeric" min="1900" max="2100" step="1" placeholder="예: 1980" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+        </label>
+        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">유니폼 상의
           <input id="memberSizeInput" type="text" list="memberSizeOptions" maxlength="20" placeholder="예: 105 / XL" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
           <datalist id="memberSizeOptions"><option value="XS"></option><option value="S"></option><option value="M"></option><option value="L"></option><option value="XL"></option><option value="2XL"></option><option value="3XL"></option><option value="4XL"></option><option value="85"></option><option value="90"></option><option value="95"></option><option value="100"></option><option value="105"></option><option value="110"></option><option value="115"></option><option value="120"></option></datalist>
         </label>
-        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">출생연도
-          <input id="memberBirthYearInput" type="number" inputmode="numeric" min="1900" max="2100" step="1" placeholder="예: 1980" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+        <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">유니폼 하의
+          <input id="memberBottomSizeInput" type="text" list="memberSizeOptions" maxlength="20" placeholder="예: 100 / L" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
         </label>
         <label class="block min-w-0 space-y-1.5 text-xs font-bold text-slate-300">회원구분
           <select id="memberRoleInput" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"><option>고문</option><option>회장</option><option>총무</option><option>감독</option><option>코치</option><option selected>일반</option><option>정성회원</option></select>
@@ -704,6 +731,30 @@
     </div>
     <footer class="p-3 border-t border-slate-700 shrink-0">
       <button id="saveAbilityImageBtn" type="button" disabled class="w-full rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold disabled:opacity-40">PNG 저장</button>
+    </footer>
+  </dialog>
+
+  <dialog id="memberImageDialog" aria-labelledby="memberImageTitle">
+    <header class="p-4 border-b border-slate-700 shrink-0 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="memberImageTitle" class="font-bold text-white">회원현황 이미지</h2>
+        <button id="closeMemberImageBtn" type="button" aria-label="닫기" class="rounded-lg bg-slate-800 px-3 py-1.5">×</button>
+      </div>
+      <p id="memberImageStatus" class="text-xs text-slate-300" aria-live="polite"></p>
+    </header>
+    <div id="memberImageScroll" class="flex-1 p-3">
+      <img id="memberImagePreview" hidden alt="회원현황 공유 이미지" class="w-full rounded-lg border border-slate-700"/>
+    </div>
+    <footer class="p-3 border-t border-slate-700 shrink-0 space-y-2">
+      <div id="memberImagePageControls" hidden class="flex items-center justify-between gap-2">
+        <button id="memberImagePrevBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-bold disabled:opacity-40">이전 이미지</button>
+        <span id="memberImagePageNumber" class="text-xs text-slate-300"></span>
+        <button id="memberImageNextBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-bold disabled:opacity-40">다음 이미지</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="saveMemberImageBtn" type="button" disabled class="flex-1 rounded-xl bg-slate-700 px-3 py-2.5 text-sm font-bold disabled:opacity-40">PNG 저장</button>
+        <button id="shareMemberImageBtn" type="button" disabled class="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold disabled:opacity-40">공유하기</button>
+      </div>
     </footer>
   </dialog>
 
@@ -1197,6 +1248,7 @@
     let recordStatsEditor = null;
     let playerRecordsMode = 'overview';
     let abilityOverviewSort = { key: 'name', direction: 1 };
+    let memberSort = { key: 'name', direction: 1 };
     let activeAppearanceLinkMatchId = null;
     let timerMode = 'match';
     let timerSeconds = 25 * 60;
@@ -1288,6 +1340,7 @@
       recordStatsEditor = null;
       playerRecordsMode = 'overview';
       abilityOverviewSort = { key: 'name', direction: 1 };
+      memberSort = { key: 'name', direction: 1 };
       activeSeasonYear = getTodayISO().slice(0,4);
       activeQuarterRecordsDate = getTodayISO();
       document.getElementById('attendanceDateInput').value = getTodayISO();
@@ -1304,7 +1357,7 @@
       document.getElementById('winRateRoleSelect').value = 'field';
       document.getElementById('formationWinRateSortSelect').value = 'rate';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
-      [closeQuarterDelete, closeAbilityImage, closeMemberProfile, closeMatchReport, closeSeasonStatsImage, closeAppearanceLink, closeFormationHelp, closeRestoreMercenary, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      [closeQuarterDelete, closeAbilityImage, closeMemberImage, closeMemberProfile, closeMatchReport, closeSeasonStatsImage, closeAppearanceLink, closeFormationHelp, closeRestoreMercenary, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle', 'arrivalDepartureInfo'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
@@ -1399,7 +1452,7 @@
         return { data: rows };
       };
       const [pRes, msRes, attRes, mRes, evRes, appRes] = await Promise.all([
-        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,gk_quarters_played,is_mercenary,mercenary_active_date,jersey_number,uniform_size,birth_year,member_type,phone').catch(err => {
+        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,gk_quarters_played,is_mercenary,mercenary_active_date,jersey_number,uniform_size,uniform_bottom_size,birth_year,member_type,phone').catch(err => {
           if (['42703','PGRST204'].includes(err.code) && /gk_quarters_played/i.test(err.message || '')) {
             throw new Error('Supabase SQL Editor에서 gk_rotation_migration.sql을 먼저 실행하세요.');
           }
@@ -1408,6 +1461,9 @@
           }
           if (['42703','PGRST204'].includes(err.code) && /stats_scale/i.test(err.message || '')) {
             throw new Error('Supabase SQL Editor에서 player_stats_10_migration.sql을 먼저 실행하세요.');
+          }
+          if (['42703','PGRST204'].includes(err.code) && /uniform_bottom_size/i.test(err.message || '')) {
+            throw new Error('Supabase SQL Editor에서 member_uniform_migration.sql을 먼저 실행하세요.');
           }
           if (['42703','PGRST204'].includes(err.code) && /jersey_number|uniform_size|birth_year|member_type|phone/i.test(err.message || '')) {
             throw new Error('Supabase SQL Editor에서 member_profile_migration.sql을 먼저 실행하세요.');
@@ -1464,7 +1520,7 @@
           present: !!r.present, arrivalOrder: r.arrival_order,
           quartersPlayed: r.quarters_played || 0, gkQuartersPlayed: r.gk_quarters_played, isMercenary: !!r.is_mercenary,
           mercenaryActiveDate: r.mercenary_active_date || null,
-          jerseyNumber: r.jersey_number ?? '', uniformSize: r.uniform_size ?? '',
+          jerseyNumber: r.jersey_number ?? '', uniformSize: r.uniform_size ?? '', uniformBottomSize: r.uniform_bottom_size ?? '',
           birthYear: r.birth_year ?? null, memberType: MEMBER_TYPES.includes(r.member_type) ? r.member_type : '일반', phone: r.phone ?? ''
         };
       });
@@ -4475,18 +4531,99 @@
       return MEMBER_TYPES.includes(player?.memberType) ? player.memberType : '일반';
     }
 
-    function renderMemberList() {
+    const MEMBER_SORT_FIELDS = Object.freeze(['name','jerseyNumber','uniformSize','uniformBottomSize','birthYear','memberType','pos','phone']);
+    const memberCollator = new Intl.Collator('ko', {numeric:true, sensitivity:'base'});
+    const memberSortText = value => String(value ?? '').trim();
+
+    // 숫자 사이즈와 영문 사이즈는 각각 작은 순으로 정렬한다. 서로 다른 표기 체계는 임의 환산하지 않는다.
+    function memberSizeSortValue(value) {
+      const text = memberSortText(value).toUpperCase().replace(/\s+/g,'');
+      if (/^\d+$/.test(text)) return [0, Number(text)];
+      if (text === 'S') return [1, 0];
+      if (text === 'M') return [1, 1];
+      if (text === 'L') return [1, 2];
+      const repeated = text.match(/^(X+)([SL])$/);
+      const numbered = text.match(/^(\d+)X([SL])$/);
+      if (repeated || numbered) {
+        const count = repeated ? repeated[1].length : Number(numbered[1]);
+        const side = (repeated || numbered)[2];
+        if (count > 0) return [1, side === 'S' ? -count : 2+count];
+      }
+      return [2, text];
+    }
+
+    function compareMemberValues(a, b, key) {
+      if (key === 'uniformSize' || key === 'uniformBottomSize') {
+        const av = memberSizeSortValue(a), bv = memberSizeSortValue(b);
+        return av[0]-bv[0] || (av[0] === 2 ? memberCollator.compare(av[1],bv[1]) : av[1]-bv[1]);
+      }
+      if (key === 'memberType') return MEMBER_TYPES.indexOf(a)-MEMBER_TYPES.indexOf(b);
+      if (key === 'jerseyNumber' || key === 'birthYear') {
+        const an = /^\d+$/.test(a), bn = /^\d+$/.test(b);
+        if (an && bn) return Number(a)-Number(b);
+        if (an !== bn) return an ? -1 : 1;
+      }
+      if (key === 'phone') return a.localeCompare(b,'ko');
+      return memberCollator.compare(a,b);
+    }
+
+    function memberSortValue(player, key) {
+      if (key === 'memberType') return getMemberType(player);
+      const value = memberSortText(player[key]);
+      if (key === 'phone') return value.replace(/\D/g,'') || value;
+      return value;
+    }
+
+    function compareSortedMembers(a,b) {
+      const {key,direction} = memberSort;
+      const av = memberSortValue(a,key), bv = memberSortValue(b,key);
+      // 미입력 항목은 정렬 방향에 관계없이 마지막, 동률은 이름순.
+      if (Boolean(av) !== Boolean(bv)) return av ? -1 : 1;
+      return (av && bv ? direction*compareMemberValues(av,bv,key) : 0) ||
+        memberCollator.compare(a.name,b.name) || String(a.id).localeCompare(String(b.id));
+    }
+
+    function renderMemberSortControls() {
+      const {key,direction} = memberSort;
+      document.getElementById('memberSortSelect').value = key;
+      const directionBtn = document.getElementById('memberSortDirectionBtn');
+      const directionLabel = direction === 1 ? '오름차순' : '내림차순';
+      directionBtn.textContent = directionLabel + (direction === 1 ? ' ▲' : ' ▼');
+      directionBtn.setAttribute('aria-label','정렬 방향 변경: 현재 '+directionLabel);
+      document.querySelectorAll('[data-member-sort-field]').forEach(th => {
+        const active = th.dataset.memberSortField === key;
+        if (active) th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+        else th.removeAttribute('aria-sort');
+        th.querySelector('[data-member-sort-indicator]').textContent = active ? (direction === 1 ? '▲' : '▼') : '↕';
+        th.querySelector('button').classList.toggle('text-emerald-300',active);
+      });
+    }
+
+    function setMemberSort(key, toggle = false) {
+      if (!MEMBER_SORT_FIELDS.includes(key)) return;
+      if (key !== memberSort.key) memberSort = {key,direction:1};
+      else if (toggle) memberSort.direction *= -1;
+      renderMemberList();
+    }
+
+    function filteredMemberRows(members = getMemberPlayers()) {
       const search = document.getElementById('memberSearchInput').value.trim().toLocaleLowerCase('ko');
       const type = document.getElementById('memberRoleFilter').value || 'all';
-      const members = getMemberPlayers();
-      const rows = members.filter(p => {
+      return members.filter(p => {
         if (type !== 'all' && getMemberType(p) !== type) return false;
         const phoneDigits = String(p.phone ?? '').replace(/\D/g, '');
         const digits = search.replace(/\D/g, '');
-        return !search || [p.name,p.jerseyNumber,p.phone,p.uniformSize,p.birthYear,getMemberType(p)]
+        return !search || [p.name,p.jerseyNumber,p.phone,p.uniformSize,p.uniformBottomSize,p.birthYear,getMemberType(p)]
           .some(v => String(v ?? '').toLocaleLowerCase('ko').includes(search)) ||
           (/^[\d\s()+-]+$/.test(search) && !!digits && phoneDigits.includes(digits));
-      }).sort((a,b) => a.name.localeCompare(b.name,'ko'));
+      }).sort(compareSortedMembers);
+    }
+
+    function renderMemberList() {
+      const members = getMemberPlayers();
+      const rows = filteredMemberRows(members);
+      document.getElementById('openMemberImageBtn').disabled = !rows.length;
+      renderMemberSortControls();
       document.getElementById('memberSummary').textContent =
         `회원 ${members.length}명 · 조회 ${rows.length}명`;
       const val = v => v == null || v === '' ? '<span class="text-slate-500">—</span>' : escapeHtml(v);
@@ -4498,10 +4635,10 @@
       document.getElementById('memberTableBody').innerHTML = rows.length ? rows.map(p => `
         <tr class="border-t border-slate-800 text-slate-300">
           <td class="py-3 px-3">${name(p)}</td><td class="py-3 px-2 text-center tabular-nums">${val(p.jerseyNumber)}</td>
-          <td class="py-3 px-2">${val(p.uniformSize)}</td><td class="py-3 px-2 tabular-nums">${val(p.birthYear)}</td>
+          <td class="py-3 px-2">${val(p.uniformSize)}</td><td class="py-3 px-2">${val(p.uniformBottomSize)}</td><td class="py-3 px-2 tabular-nums">${val(p.birthYear)}</td>
           <td class="py-3 px-2">${escapeHtml(getMemberType(p))}</td><td class="py-3 px-2">${val(p.pos)}</td>
           <td class="py-3 px-2 tabular-nums">${val(p.phone)}</td><td class="py-3 px-3">${actions(p)}</td>
-        </tr>`).join('') : '<tr><td colspan="8" class="p-6 text-center text-slate-400">조회된 회원이 없습니다.</td></tr>';
+        </tr>`).join('') : '<tr><td colspan="9" class="p-6 text-center text-slate-400">조회된 회원이 없습니다.</td></tr>';
       document.getElementById('memberMobileList').innerHTML = rows.length ? rows.map(p => `
         <article class="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
           <div class="flex items-center justify-between gap-2">
@@ -4510,11 +4647,198 @@
           </div>
           <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs text-slate-200">
             <div><dt class="text-slate-400">등번호</dt><dd class="mt-1">${val(p.jerseyNumber)}</dd></div>
-            <div><dt class="text-slate-400">유니폼 사이즈</dt><dd class="mt-1 break-words">${val(p.uniformSize)}</dd></div>
+            <div><dt class="text-slate-400">유니폼 상의</dt><dd class="mt-1 break-words">${val(p.uniformSize)}</dd></div>
+            <div><dt class="text-slate-400">유니폼 하의</dt><dd class="mt-1 break-words">${val(p.uniformBottomSize)}</dd></div>
             <div><dt class="text-slate-400">출생연도</dt><dd class="mt-1">${val(p.birthYear)}</dd></div>
             <div><dt class="text-slate-400">연락처</dt><dd class="mt-1 break-all">${val(p.phone)}</dd></div>
           </dl>
         </article>`).join('') : '<p class="p-6 text-center text-xs text-slate-400">조회된 회원이 없습니다.</p>';
+    }
+
+    // 공유할 필드만 따로 추출한다. 연락처/능력치/내부 ID/검색어는 이미지 데이터에 넣지 않는다.
+    const MEMBER_IMAGE_COLUMNS = Object.freeze([
+      {key:'name',label:'이름',w:210}, {key:'jerseyNumber',label:'등번호',w:98},
+      {key:'uniformSize',label:'상의',w:145}, {key:'uniformBottomSize',label:'하의',w:145},
+      {key:'birthYear',label:'출생연도',w:145}, {key:'memberType',label:'회원구분',w:161},
+      {key:'pos',label:'포지션',w:140}
+    ]);
+    function buildMemberImageRows() {
+      return filteredMemberRows().map(p=>({
+        name:memberSortText(p.name),jerseyNumber:memberSortText(p.jerseyNumber),
+        uniformSize:memberSortText(p.uniformSize),uniformBottomSize:memberSortText(p.uniformBottomSize),
+        birthYear:memberSortText(p.birthYear),memberType:getMemberType(p),pos:memberSortText(p.pos)
+      }));
+    }
+    const MEMBER_IMAGE_WIDTH=1100, MEMBER_IMAGE_PAD=28, MEMBER_IMAGE_HEADER=164, MEMBER_IMAGE_HEAD_H=54;
+    const MEMBER_IMAGE_FONT='"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif';
+    function memberImageFont(ctx,size,weight=700) { ctx.font=weight+' '+size+'px '+MEMBER_IMAGE_FONT; }
+    function layoutMemberImagePages(rows) {
+      const ctx=document.createElement('canvas').getContext('2d');
+      if(!ctx)throw Error('이미지 생성 기능을 사용할 수 없습니다.');
+      const wrap=(value,width,weight)=>{
+        memberImageFont(ctx,27,weight);
+        const lines=[];let line='';
+        for(const ch of String(value||'—')){
+          if(ch==='\n'){lines.push(line);line='';continue;}
+          if(line && ctx.measureText(line+ch).width>width){lines.push(line);line=ch;}
+          else line+=ch;
+        }
+        lines.push(line);return lines;
+      };
+      const pages=[];let page=[],height=MEMBER_IMAGE_HEADER+MEMBER_IMAGE_HEAD_H+MEMBER_IMAGE_PAD;
+      for(const row of rows){
+        const cells=MEMBER_IMAGE_COLUMNS.map(c=>wrap(row[c.key],c.w-20,c.key==='name'?800:600));
+        const h=Math.max(56,20+34*Math.max(...cells.map(c=>c.length)));
+        // 모바일 Canvas 최대 크기 및 메모리 부담을 줄이기 위해 페이지를 나눈다.
+        if(page.length && height+h>3800){pages.push(page);page=[];height=MEMBER_IMAGE_HEADER+MEMBER_IMAGE_HEAD_H+MEMBER_IMAGE_PAD;}
+        page.push({cells,h});height+=h;
+      }
+      if(page.length)pages.push(page);
+      return pages;
+    }
+    function drawMemberImage(report,pageIndex=0) {
+      const W=MEMBER_IMAGE_WIDTH,P=MEMBER_IMAGE_PAD,Y=MEMBER_IMAGE_HEADER,HH=MEMBER_IMAGE_HEAD_H;
+      const rows=report.pages[pageIndex], H=Y+HH+rows.reduce((sum,r)=>sum+r.h,0)+P;
+      const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)throw Error('이미지 생성 기능을 사용할 수 없습니다.');
+      const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+      const text=(value,x,y,size,color,weight=700,align='left')=>{
+        memberImageFont(ctx,size,weight);ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(String(value),x,y);
+      };
+      rect(0,0,W,H,'#0b1117');
+      rect(P,28,5,112,'#34d399');
+      let titleX=P+20;
+      if(report.logo){ctx.drawImage(report.logo,P+18,30,76,76);titleX=P+112;}
+      text('끌레마 FC',titleX,45,25,'#34d399',800);
+      text('회원 현황',titleX,94,42,'#f8fafc',900);
+      text(report.date.replaceAll('-','.')+'  ·  '+report.count+'명',P+20,137,23,'#94a3b8',500);
+      if(report.pages.length>1)text((pageIndex+1)+' / '+report.pages.length,W-P,137,22,'#94a3b8',600,'right');
+      let x=P;
+      MEMBER_IMAGE_COLUMNS.forEach((c,i)=>{
+        rect(x,Y,c.w,HH,i===2||i===3?'#164e43':'#1e293b');
+        text(c.label,i===0?x+13:x+c.w/2,Y+HH/2,25,'#e2e8f0',800,i===0?'left':'center');
+        if(i)rect(x,Y,1,HH,'#334155');x+=c.w;
+      });
+      let y=Y+HH;
+      rows.forEach((r,i)=>{
+        rect(P,y,W-2*P,r.h,i%2?'#142030':'#101a27');
+        let x=P;
+        r.cells.forEach((lines,j)=>{
+          const c=MEMBER_IMAGE_COLUMNS[j], top=y+(r.h-lines.length*34)/2;
+          lines.forEach((line,k)=>text(line,j===0?x+13:x+c.w/2,top+17+k*34,27,line==='—'?'#64748b':(j===2||j===3?'#a7f3d0':'#f8fafc'),j===0?800:600,j===0?'left':'center'));
+          if(j)rect(x,y,1,r.h,'#334155');x+=c.w;
+        });
+        rect(P,y+r.h-1,W-2*P,1,'#334155');y+=r.h;
+      });
+      return canvas;
+    }
+
+    let memberImageToken=0,memberImageReport=null,memberImagePage=0;
+    let memberImageUrl=null,memberImageBlob=null,memberImageFilename='';
+    function releaseMemberImage() {
+      if(memberImageUrl)URL.revokeObjectURL(memberImageUrl);
+      memberImageUrl=null;memberImageBlob=null;memberImageFilename='';
+      const img=document.getElementById('memberImagePreview');
+      img.hidden=true;img.removeAttribute('src');
+      document.getElementById('saveMemberImageBtn').disabled=true;
+      document.getElementById('shareMemberImageBtn').disabled=true;
+    }
+    function updateMemberImagePages() {
+      const total=memberImageReport?.pages.length||0;
+      document.getElementById('memberImagePageControls').hidden=total<=1;
+      document.getElementById('memberImagePageNumber').textContent=total?(memberImagePage+1)+' / '+total:'';
+      document.getElementById('memberImagePrevBtn').disabled=memberImagePage<=0;
+      document.getElementById('memberImageNextBtn').disabled=memberImagePage>=total-1;
+    }
+    function closeMemberImage() {
+      memberImageToken++;releaseMemberImage();
+      memberImageReport=null;memberImagePage=0;updateMemberImagePages();
+      document.getElementById('memberImageStatus').textContent='';
+      const dialog=document.getElementById('memberImageDialog');
+      if(dialog.open)dialog.close();
+    }
+    function memberImageIsCurrent(token,epoch) {
+      return token===memberImageToken && epoch===authEpoch && isSupabaseConnected &&
+        document.getElementById('memberImageDialog').open;
+    }
+    async function openMemberImage() {
+      if(!isSupabaseConnected||exclusiveBusy)return;
+      const dialog=document.getElementById('memberImageDialog');
+      const token=++memberImageToken,epoch=authEpoch;
+      releaseMemberImage();memberImageReport=null;memberImagePage=0;updateMemberImagePages();
+      if(!dialog.open)dialog.showModal();
+      const status=document.getElementById('memberImageStatus');
+      status.textContent='이미지 생성 중...';
+      try{
+        await writeQueue;
+        if(!memberImageIsCurrent(token,epoch))return;
+        if(syncFailed){status.textContent='저장되지 않은 변경사항이 있습니다. 새로고침 후 다시 시도하세요.';return;}
+        const rows=buildMemberImageRows();
+        if(!rows.length){status.textContent='조회된 회원이 없습니다.';return;}
+        const characters=['끌레마 FC 회원 현황 이름 등번호 상의 하의 출생연도 회원구분 포지션',...rows.flatMap(row=>MEMBER_IMAGE_COLUMNS.map(c=>row[c.key]))].join(' ');
+        const fontReady=document.fonts?.load?Promise.race([Promise.all([
+          document.fonts.load('800 27px "Noto Sans KR"',characters),document.fonts.load('600 27px "Noto Sans KR"',characters)
+        ]).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))]):Promise.resolve();
+        const [logo]=await Promise.all([Promise.race([reportLogo(),new Promise(resolve=>setTimeout(()=>resolve(null),1800))]),fontReady]);
+        if(!memberImageIsCurrent(token,epoch))return;
+        memberImageReport={date:getTodayISO(),count:rows.length,logo,pages:layoutMemberImagePages(rows)};
+        await renderMemberImagePage();
+      }catch(err){
+        if(!memberImageIsCurrent(token,epoch))return;
+        releaseMemberImage();console.error('[member image]',err);status.textContent='이미지를 생성하지 못했습니다. 다시 시도해 주세요.';
+      }
+    }
+    async function renderMemberImagePage() {
+      if(!memberImageReport)return;
+      const token=++memberImageToken,epoch=authEpoch,report=memberImageReport,page=memberImagePage;
+      releaseMemberImage();updateMemberImagePages();
+      const status=document.getElementById('memberImageStatus');
+      status.textContent='이미지 생성 중...';
+      try{
+        if(!memberImageIsCurrent(token,epoch))return;
+        const canvas=drawMemberImage(report,page);
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        if(!memberImageIsCurrent(token,epoch))return;
+        if(!blob)throw Error('PNG 이미지 생성 실패');
+        memberImageBlob=blob;memberImageUrl=URL.createObjectURL(blob);
+        const suffix=report.pages.length>1?'_'+(page+1)+'of'+report.pages.length:'';
+        memberImageFilename='끌레마FC_회원현황_'+report.date+suffix+'.png';
+        const img=document.getElementById('memberImagePreview');
+        img.src=memberImageUrl;img.hidden=false;img.alt='회원현황 공유 이미지 '+(page+1)+'페이지';
+        document.getElementById('memberImageScroll').scrollTop=0;
+        document.getElementById('saveMemberImageBtn').disabled=false;
+        let canShare=false;
+        try{const file=new File([blob],memberImageFilename,{type:'image/png'});
+          canShare=typeof navigator.share==='function'&&!!navigator.canShare?.({files:[file]});}catch{}
+        document.getElementById('shareMemberImageBtn').disabled=!canShare;
+        status.textContent=report.count+'명 · '+(report.pages.length>1?'현재 페이지 '+(page+1)+' / '+report.pages.length+' · ':'')+
+          (canShare?'PNG 저장 또는 공유하세요.':'PNG 저장 후 채팅방에 첨부하세요.');
+      }catch(err){
+        if(!memberImageIsCurrent(token,epoch))return;
+        releaseMemberImage();console.error('[member image page]',err);status.textContent='이미지 생성에 실패했습니다. 다시 시도해 주세요.';
+      }
+    }
+    function changeMemberImagePage(delta) {
+      if(!memberImageReport)return;
+      const next=memberImagePage+delta;
+      if(next<0||next>=memberImageReport.pages.length)return;
+      memberImagePage=next;renderMemberImagePage();
+    }
+    function saveMemberImage() {
+      if(!isSupabaseConnected||!memberImageBlob||!memberImageUrl)return;
+      const a=document.createElement('a');a.href=memberImageUrl;a.download=memberImageFilename;
+      document.body.appendChild(a);a.click();a.remove();
+    }
+    async function shareMemberImage() {
+      if(!isSupabaseConnected||!memberImageBlob)return;
+      try{
+        const file=new File([memberImageBlob],memberImageFilename,{type:'image/png'});
+        if(typeof navigator.share!=='function'||!navigator.canShare?.({files:[file]})){
+          showToast('PNG 저장 후 공유해 주세요.','info');return;
+        }
+        await navigator.share({files:[file],title:'끌레마 FC 회원현황'});
+      }catch(err){if(err.name!=='AbortError')showToast('공유 실패: PNG 저장 후 직접 첨부해 주세요.','warn');}
     }
 
     let memberCreating = false;
@@ -4529,6 +4853,7 @@
       el('memberNameInput').value = p?.name || '';
       el('memberJerseyInput').value = p?.jerseyNumber ?? '';
       el('memberSizeInput').value = p?.uniformSize ?? '';
+      el('memberBottomSizeInput').value = p?.uniformBottomSize ?? '';
       el('memberBirthYearInput').max = getTodayISO().slice(0,4);
       el('memberBirthYearInput').value = p?.birthYear ?? '';
       el('memberRoleInput').value = getMemberType(p);
@@ -4545,7 +4870,7 @@
       const el = id => document.getElementById(id);
       if (el('memberProfileDialog').open) el('memberProfileDialog').close();
       el('memberProfileForm').reset();
-      ['memberProfileId','memberNameInput','memberJerseyInput','memberSizeInput','memberBirthYearInput','memberPhoneInput'].forEach(id=>{el(id).value='';});
+      ['memberProfileId','memberNameInput','memberJerseyInput','memberSizeInput','memberBottomSizeInput','memberBirthYearInput','memberPhoneInput'].forEach(id=>{el(id).value='';});
       el('memberPositionInput').innerHTML = '';
       el('memberProfileStatus').textContent = '';
       el('saveMemberProfileBtn').disabled = false;
@@ -4561,11 +4886,11 @@
       const existing = create ? null : getPlayerById(id);
       if (create ? !canManagePlayers() : (!existing || existing.isMercenary)) return;
       const name = el('memberNameInput').value.trim(), pos = el('memberPositionInput').value;
-      const jersey = el('memberJerseyInput').value.trim(), size = el('memberSizeInput').value.trim();
+      const jersey = el('memberJerseyInput').value.trim(), size = el('memberSizeInput').value.trim(), bottomSize = el('memberBottomSizeInput').value.trim();
       const birthText = el('memberBirthYearInput').value.trim(), birth = birthText ? Number(birthText) : null;
       const type = el('memberRoleInput').value, phone = el('memberPhoneInput').value.trim();
       if (!name || name.length > 100 || !pos || !MEMBER_TYPES.includes(type) || 
-          (jersey && !/^[0-9]{1,3}$/.test(jersey)) || size.length > 20 || phone.length > 40 ||
+          (jersey && !/^[0-9]{1,3}$/.test(jersey)) || size.length > 20 || bottomSize.length > 20 || phone.length > 40 ||
           (birth !== null && (!Number.isInteger(birth) || birth < 1900 || birth > Number(getTodayISO().slice(0,4))))) {
         status.textContent = '이름, 등번호(숫자 1~3자리), 출생연도 등 입력값을 확인하세요.';
         return;
@@ -4589,7 +4914,7 @@
         }
         await guardedMutation('member_save', {
           p_player_id:id, p_name:name, p_pos:pos, p_is_mercenary:mercenary,
-          p_jersey_number:jersey||null, p_uniform_size:size||null, p_birth_year:birth,
+          p_jersey_number:jersey||null, p_uniform_size:size||null, p_uniform_bottom_size:bottomSize||null, p_birth_year:birth,
           p_member_type:type, p_phone:phone||null, p_create:create
         }, epoch);
         if (epoch !== authEpoch) return;
@@ -5065,8 +5390,19 @@
       document.getElementById('navMembersBtn').addEventListener('click',()=>switchMainTab('members'));
       document.getElementById('memberSearchInput').addEventListener('input',renderMemberList);
       document.getElementById('memberRoleFilter').addEventListener('change',renderMemberList);
+      document.getElementById('memberSortSelect').addEventListener('change',e=>setMemberSort(e.target.value));
+      document.getElementById('memberSortDirectionBtn').addEventListener('click',()=>setMemberSort(memberSort.key,true));
+      document.getElementById('openMemberImageBtn').addEventListener('click',openMemberImage);
+      document.getElementById('closeMemberImageBtn').addEventListener('click',closeMemberImage);
+      document.getElementById('memberImageDialog').addEventListener('cancel',e=>{e.preventDefault();closeMemberImage();});
+      document.getElementById('memberImagePrevBtn').addEventListener('click',()=>changeMemberImagePage(-1));
+      document.getElementById('memberImageNextBtn').addEventListener('click',()=>changeMemberImagePage(1));
+      document.getElementById('saveMemberImageBtn').addEventListener('click',saveMemberImage);
+      document.getElementById('shareMemberImageBtn').addEventListener('click',shareMemberImage);
       document.getElementById('addMemberBtn').addEventListener('click',()=>openMemberProfile());
       document.getElementById('memberResults').addEventListener('click',async e=>{
+        const sortBtn=e.target.closest('button[data-member-sort]');
+        if(sortBtn){ setMemberSort(sortBtn.dataset.memberSort,true); return; }
         const b=e.target.closest('button[data-member-action]');
         if(!b)return;
         if(b.dataset.memberAction==='edit')openMemberProfile(b.dataset.id);

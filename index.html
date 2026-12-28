@@ -317,6 +317,15 @@
     <div id="tacticsView" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <!-- 피치 섹션 -->
       <section class="lg:col-span-7 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label for="aiStrategySelect" class="text-xs font-bold text-slate-200">배치 전략</label>
+          <select id="aiStrategySelect" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-bold text-emerald-300" title="AI 포지션 배치 및 이후 자동 선발에 적용">
+            <option value="defensive" selected>수비 안정형 (기본)</option>
+            <option value="balanced">균형형</option>
+            <option value="attacking">공격형</option>
+          </select>
+        </div>
+        <p id="defenseStabilityNotice" hidden role="status" class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2"></p>
         <div class="flex flex-wrap items-center gap-2">
           <button id="autoSelectBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-bold" title="미출전 우선, 이후 순환 대기열 순서">순환 자동 선발 (11)</button>
           <button id="aiOptimizeBtn" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">AI 포지션 배치</button>
@@ -2348,7 +2357,26 @@
       return BAL_POSITION_WEIGHTS[slot.label] ?? 0;
     }
 
-    function calcSlotScore(player, slot) {
+    // 기기/페이지의 배치 전략만 변경한다. 서버 상태·순환 대기열에는 저장하지 않는다.
+    const AI_STRATEGY_LABELS = Object.freeze({ defensive: '수비 안정형', balanced: '균형형', attacking: '공격형' });
+    let aiPlacementStrategy = 'defensive';
+
+    function aiSlotRole(slot) {
+      return ['LM', 'RM', 'LWB', 'RWB'].includes(slot.id) ? slot.id : slot.label;
+    }
+
+    function isCenterBack(slot) { return slot.type === 'DEF' && slot.label === 'CB'; }
+    function isWideDefender(slot) { return ['LB','RB','LWB','RWB'].includes(aiSlotRole(slot)); }
+    function isRecoveryWidePlayer(player) {
+      const s = player.stats || DEFAULT_PLAYER_STATS;
+      return s.spd >= 6 && s.def >= 4;
+    }
+    function isRecoveryCenterBack(player) {
+      const s = player.stats || DEFAULT_PLAYER_STATS;
+      return s.spd >= 7 && s.def >= 5;
+    }
+
+    function calcSlotScore(player, slot, strategy = aiPlacementStrategy) {
       const s = player.stats || DEFAULT_PLAYER_STATS;
       let base = 0;
       if (slot.type === 'GK') base = s.gk * 3.0;
@@ -2356,13 +2384,118 @@
       else if (slot.type === 'MID') base = s.pas * 2.0 + s.sta * 1.4 + s.def * 0.9 + s.spd * 0.8;
       else base = s.sht * 2.0 + s.spd * 1.6 + s.pas * 0.8 + s.sta * 0.7;
 
-      // 기준값(6점) 대비 차이만 반영: 미평가 선수의 기존 점수 및 포지션 선호 비중 유지.
+      // 수비 안정형에서는 후방 공간 커버와 측면 복귀 능력을 우선한다.
+      // SPD 6 미만의 측면 수비와 SPD 5 미만의 센터백에는 완만한 감점 적용.
+      // 선호 포지션은 반영하되 수비 핵심 자리에서는 속도/수비가 가산점에 묻히지 않도록 조정.
+      const role = aiSlotRole(slot);
+      let preferenceExact = 10, preferenceGroup = 5;
+      if (strategy === 'defensive') {
+        if (isCenterBack(slot)) {
+          base = s.spd * 2.2 + s.def * 2.5 + s.sta * 1.0 + s.pas * 0.6
+            - Math.max(0, 5 - s.spd) * 2 - Math.max(0, 5 - s.def) * 2;
+        } else if (role === 'LB' || role === 'RB') {
+          base = s.spd * 3.0 + s.def * 2.0 + s.sta * 1.8 + s.pas * 0.6
+            - Math.max(0, 6 - s.spd) * 3 - Math.max(0, 5 - s.def) * 2;
+        } else if (role === 'LWB' || role === 'RWB') {
+          base = s.spd * 2.8 + s.def * 1.5 + s.sta * 2.0 + s.pas
+            - Math.max(0, 6 - s.spd) * 3;
+        } else if (role === 'CDM') {
+          base = s.spd * 0.8 + s.def * 2.2 + s.sta * 1.4 + s.pas * 2.0;
+        }
+        if (isCenterBack(slot) || isWideDefender(slot) || role === 'CDM') {
+          preferenceExact = 6; preferenceGroup = 3;
+        }
+      } else if (strategy === 'attacking') {
+        // 기존 수비 점수는 유지하고 공격 전개·침투·마무리의 가중치를 높인다.
+        if (role === 'ST') base = s.sht * 3.0 + s.spd * 1.8 + s.pas * 1.0 + s.sta * 0.7;
+        else if (['LW','RW','LM','RM'].includes(role)) base = s.spd * 2.8 + s.sht * 1.6 + s.pas * 1.5 + s.sta * 1.0;
+        else if (role === 'CAM') base = s.pas * 2.8 + s.sht * 1.5 + s.spd + s.sta;
+        else if (role === 'LWB' || role === 'RWB') base = s.spd * 2.3 + s.pas * 1.8 + s.sta * 1.5 + s.def;
+      }
+
+      // 기준값(6점) 대비 차이만 반영: 미평가 선수의 기존 BAL 점수 유지.
       base += ((s.bal ?? BAL_BASELINE) - BAL_BASELINE) * ballControlWeight(slot);
 
-      // 능력치가 5점 → 10점 기준으로 두 배 증가했으므로 포지션 가산점도 두 배로 유지한다.
-      if (player.pos === slot.label) base += 10.0;
-      else if (POS_ROLE_MAP[player.pos] === slot.type) base += 5.0;
+      // 균형형은 기존 선호 포지션 가산점(정확히 일치 10 / 계열 일치 5)을 유지한다.
+      if (player.pos === slot.label || (strategy !== 'balanced' && player.pos === role)) base += preferenceExact;
+      else if (POS_ROLE_MAP[player.pos] === slot.type ||
+        (strategy !== 'balanced' && isWideDefender(slot) && POS_ROLE_MAP[player.pos] === 'DEF')) base += preferenceGroup;
       return base;
+    }
+
+    // 비트마스크 DP: 이미 선발된 필드 선수와 슬롯의 1:1 매칭 점수 합을 최대화한다.
+    // 수비 안정형: 우리 팀 센터백 슬롯이 2개 이상이고 적합한 선발 선수가 있으면
+    // SPD>=7, DEF>=5인 선수 한 명 이상을 센터백에 배치하는 조건으로 최대 점수를 구한다.
+    // 다음으로 SPD>=6, DEF>=4인 측면 수비수/윙백 수를 최대화하고 세부 점수 합으로 결정한다.
+    // 적합한 후보가 부족해도 자리를 비우거나 순환 선발 인원을 바꾸지 않는다.
+    function solveFieldAssignments(players, slots, strategy = aiPlacementStrategy) {
+      const n = players.length, m = slots.length, target = Math.min(n, m);
+      if (!target) return {};
+      const maskCount = 1 << n;
+      const bitCounts = new Uint8Array(maskCount);
+      for (let i = 1; i < maskCount; i++) bitCounts[i] = bitCounts[i >> 1] + (i & 1);
+      const scores = slots.map(slot => players.map(p => calcSlotScore(p, slot, strategy)));
+      // 한 명의 측면 커버 우선순위가 일반 점수 합의 가능한 차이보다 크도록 설정.
+      if (strategy === 'defensive') {
+        const flat = scores.flat();
+        const priority = target * (Math.max(...flat) - Math.min(...flat)) + 1;
+        slots.forEach((slot, i) => {
+          if (isWideDefender(slot)) players.forEach((p, j) => {
+            if (isRecoveryWidePlayer(p)) scores[i][j] += priority;
+          });
+        });
+      }
+      const coverSlots = slots.map(slot => strategy === 'defensive' && isCenterBack(slot));
+      const coverPlayers = players.map(isRecoveryCenterBack);
+      const requireCover = target >= 2 && coverSlots.filter(Boolean).length >= 2 && coverPlayers.some(Boolean);
+      const memo = new Float64Array((m + 1) * maskCount * 2).fill(NaN);
+      const choice = new Int16Array(memo.length).fill(-1);
+      const key = (i, mask, covered) => (i * maskCount + mask) * 2 + covered;
+      function best(i, mask, covered) {
+        if (bitCounts[mask] === target) return !requireCover || covered ? 0 : -Infinity;
+        if (m - i < target - bitCounts[mask]) return -Infinity;
+        const k = key(i, mask, covered);
+        if (!Number.isNaN(memo[k])) return memo[k];
+        let value = -Infinity;
+        for (let j = 0; j < n; j++) {
+          if (mask & (1 << j)) continue;
+          const newCover = coverSlots[i] && coverPlayers[j] ? 1 : 0;
+          const candidate = scores[i][j] + best(i + 1, mask | (1 << j), covered || newCover);
+          if (candidate > value + 1e-9) { value = candidate; choice[k] = j; }
+        }
+        if (m - i > target - bitCounts[mask]) {
+          const candidate = best(i + 1, mask, covered);
+          if (candidate > value + 1e-9) { value = candidate; choice[k] = -1; }
+        }
+        memo[k] = value;
+        return value;
+      }
+      best(0, 0, 0);
+      const lineup = {};
+      let mask = 0, covered = 0;
+      for (let i = 0; i < m && bitCounts[mask] < target; i++) {
+        const j = choice[key(i, mask, covered)];
+        if (j < 0) continue;
+        lineup[slots[i].id] = players[j].id;
+        mask |= 1 << j;
+        if (coverSlots[i] && coverPlayers[j]) covered = 1;
+      }
+      return lineup;
+    }
+
+    function renderDefenseStabilityNotice() {
+      const notice = document.getElementById('defenseStabilityNotice');
+      notice.hidden = true;
+      notice.textContent = '';
+      if (!canViewStats() || aiPlacementStrategy !== 'defensive') return;
+      const assigned = (FORMATIONS[state.formation] || []).map(slot => ({slot, player: getPlayerById(state.lineup[slot.id])})).filter(x => x.player);
+      const centerBacks = assigned.filter(x => isCenterBack(x.slot));
+      const weakCover = centerBacks.length >= 2 && !centerBacks.some(x => isRecoveryCenterBack(x.player));
+      const slowWide = assigned.some(x => isWideDefender(x.slot) && !isRecoveryWidePlayer(x.player));
+      if (weakCover || slowWide) {
+        notice.textContent = '수비 뒷공간 커버 주의 · 수비 라인을 깊게 유지하거나 배치를 점검하세요.';
+        notice.hidden = false;
+      }
     }
 
     function aiOptimizeLineup(notify = true) {
@@ -2398,24 +2531,10 @@
         }
       }
 
-      // 2) 최적 매칭(전역 점수 최대화 - 헝가리안/백트래킹 유사 그리디 + 포지션 우선 정렬)
+      // 2) 이미 선발된 인원만 전역 최적 매칭. GK 및 연합팀 슬롯은 그대로 유지.
       const fieldSlots = slots.filter(s => s.type !== 'GK' && !allies.has(s.id));
       const fieldPool = poolIds.filter(id => !used.has(id)).map(getPlayerById).filter(Boolean);
-
-      const pairs = [];
-      fieldSlots.forEach(slot => {
-        fieldPool.forEach(p => {
-          pairs.push({ slotId: slot.id, playerId: p.id, score: calcSlotScore(p, slot) });
-        });
-      });
-      pairs.sort((a, b) => b.score - a.score);
-
-      pairs.forEach(pair => {
-        if (!newLineup[pair.slotId] && !used.has(pair.playerId)) {
-          newLineup[pair.slotId] = pair.playerId;
-          used.add(pair.playerId);
-        }
-      });
+      Object.assign(newLineup, solveFieldAssignments(fieldPool, fieldSlots));
 
       state.lineup = newLineup;
       normalizeCurrentLineup();
@@ -2423,7 +2542,7 @@
       renderAll();
       if (notify) {
         if (fieldPool.length === 0) showToast('선발/출석 선수가 부족해 배치할 인원이 없습니다.', 'warn');
-        else showToast('선호 포지션 및 스탯 기준으로 AI 배치를 완료했습니다.', 'success');
+        else showToast(`${AI_STRATEGY_LABELS[aiPlacementStrategy]} 기준 AI 배치를 완료했습니다.`, 'success');
       }
     }
 
@@ -2585,6 +2704,7 @@
       document.getElementById('teamOvrLabel').textContent = canViewStats() ? (count ? (ovrSum / count).toFixed(1) : '0.0') : '';
       document.getElementById('quarterDisplay').textContent = `${state.quarter}Q`;
       renderNextQuarterPreview();
+      renderDefenseStabilityNotice();
 
       layer.querySelectorAll('button[data-slot]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -4911,6 +5031,12 @@
 
       document.getElementById('ourPlayerLimitSelect').addEventListener('change',e=>setOurPlayerLimit(e.target.value));
       document.getElementById('autoSelectBtn').addEventListener('click', () => autoSelectRotation(true));
+      document.getElementById('aiStrategySelect').value = aiPlacementStrategy;
+      document.getElementById('aiStrategySelect').addEventListener('change', e => {
+        aiPlacementStrategy = Object.hasOwn(AI_STRATEGY_LABELS, e.target.value) ? e.target.value : 'defensive';
+        e.target.value = aiPlacementStrategy;
+        renderDefenseStabilityNotice();
+      });
       document.getElementById('aiOptimizeBtn').addEventListener('click', () => aiOptimizeLineup(true));
       document.getElementById('confirmQuarterBtn').addEventListener('click', async e => {
         const btn = e.currentTarget;

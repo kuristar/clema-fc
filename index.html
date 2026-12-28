@@ -377,9 +377,12 @@
 
       <!-- 선수 명단 섹션 -->
       <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-col gap-3 max-h-[820px]">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-sm font-extrabold text-white">선수 명단 &amp; 출석 순서</h2>
-          <button id="addPlayerBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 선수/용병</button>
+          <div class="flex flex-wrap gap-1.5">
+            <button id="restoreMercenaryBtn" type="button" class="px-3 py-1.5 rounded-xl border border-slate-600 text-slate-200 text-xs font-bold disabled:opacity-40" disabled>이전 용병</button>
+            <button id="addPlayerBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 선수/용병</button>
+          </div>
         </div>
         <div class="flex gap-2">
           <input id="rosterSearchInput" type="text" placeholder="이름 검색..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
@@ -589,6 +592,17 @@
   </main>
 
   <!-- 회원 기본정보 관리: 능력치 및 출석과 분리 -->
+  <dialog id="restoreMercenaryDialog" aria-labelledby="restoreMercenaryTitle" class="bg-slate-900 text-white border border-slate-700 rounded-2xl w-[min(92vw,440px)] max-h-[80dvh] p-0">
+    <div class="p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="restoreMercenaryTitle" class="text-sm font-extrabold">이전 용병 불러오기</h2>
+        <button id="closeRestoreMercenaryBtn" type="button" class="text-slate-300 text-xs font-bold px-3 py-2 rounded-lg bg-slate-800">닫기</button>
+      </div>
+      <input id="restoreMercenarySearch" type="search" autocomplete="off" placeholder="이름 검색" aria-label="이전 용병 이름 검색" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+      <div id="restoreMercenaryList" class="space-y-1.5 max-h-[50dvh] overflow-y-auto"></div>
+    </div>
+  </dialog>
+
   <dialog id="memberProfileDialog" aria-labelledby="memberProfileTitle">
     <form id="memberProfileForm" class="p-4 space-y-4">
       <div class="flex items-center justify-between gap-2">
@@ -1286,7 +1300,7 @@
       document.getElementById('winRateSortSelect').value = 'rate';
       document.getElementById('formationWinRateSortSelect').value = 'rate';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
-      [closeQuarterDelete, closeAbilityImage, closeMemberProfile, closeMatchReport, closeSeasonStatsImage, closeAppearanceLink, closeFormationHelp, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      [closeQuarterDelete, closeAbilityImage, closeMemberProfile, closeMatchReport, closeSeasonStatsImage, closeAppearanceLink, closeFormationHelp, closeRestoreMercenary, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle', 'arrivalDepartureInfo'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
@@ -1351,6 +1365,7 @@
       const showStats = canViewStats();
       const addPlayer=document.getElementById('addPlayerBtn'),addMember=document.getElementById('addMemberBtn');
       addPlayer.hidden = !canRegisterPlayer(true);
+      document.getElementById('restoreMercenaryBtn').hidden = !canRegisterPlayer(true);
       addMember.hidden = !canManagePlayers();
       addPlayer.textContent = canManagePlayers() ? '+ 선수/용병' : '+ 용병';
       addMember.textContent = '+ 회원 등록';
@@ -1380,7 +1395,10 @@
         return { data: rows };
       };
       const [pRes, msRes, attRes, mRes, evRes, appRes] = await Promise.all([
-        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,is_mercenary,jersey_number,uniform_size,birth_year,member_type,phone').catch(err => {
+        readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,is_mercenary,mercenary_active_date,jersey_number,uniform_size,birth_year,member_type,phone').catch(err => {
+          if (['42703','PGRST204'].includes(err.code) && /mercenary_active_date/i.test(err.message || '')) {
+            throw new Error('Supabase SQL Editor에서 mercenary_daily_reset_migration.sql을 먼저 실행하세요.');
+          }
           if (['42703','PGRST204'].includes(err.code) && /stats_scale/i.test(err.message || '')) {
             throw new Error('Supabase SQL Editor에서 player_stats_10_migration.sql을 먼저 실행하세요.');
           }
@@ -1436,6 +1454,7 @@
           id: r.id, name: r.name, pos: r.pos, stats: r.stats,
           present: !!r.present, arrivalOrder: r.arrival_order,
           quartersPlayed: r.quarters_played || 0, isMercenary: !!r.is_mercenary,
+          mercenaryActiveDate: r.mercenary_active_date || null,
           jerseyNumber: r.jersey_number ?? '', uniformSize: r.uniform_size ?? '',
           birthYear: r.birth_year ?? null, memberType: MEMBER_TYPES.includes(r.member_type) ? r.member_type : '일반', phone: r.phone ?? ''
         };
@@ -1550,7 +1569,7 @@
       if (state.operationDate !== getTodayISO())
         throw Object.assign(new Error('CLEMA_DAY_CHANGED: 운영일이 변경되었습니다.'),{code:'40001'});
       const {data,error} = await supabaseClient.rpc('clema_guarded_mutation', {
-        p_expected_revision: currentRevision, p_action: action, p_payload: {...payload,operation_date:state.operationDate}
+        p_expected_revision: currentRevision, p_action: action, p_payload: {...payload,operation_date:state.operationDate,mercenary_roster_version:1}
       });
       if (epoch !== authEpoch || !isSupabaseConnected) throw new Error('세션이 종료되었습니다.');
       if (error) {
@@ -1566,14 +1585,14 @@
 
     function isEditOpen() {
       return !!recordStatsEditor ||
-        ['memberProfileDialog','quarterDeleteDialog','appearanceLinkDialog'].some(id => document.getElementById(id).open) ||
+        ['memberProfileDialog','quarterDeleteDialog','appearanceLinkDialog','restoreMercenaryDialog'].some(id => document.getElementById(id).open) ||
         ['playerModal','arrivalOrderModal','gkPickerModal','matchModal','eventModal'].some(id => !document.getElementById(id).classList.contains('hidden'));
     }
 
     function closeStaleEditors() {
       recordStatsEditor = null;
       swapSlotId = null;
-      [closeMemberProfile,closeQuarterDelete,closeAppearanceLink,closePlayerModal,closeArrivalOrderModal,
+      [closeMemberProfile,closeQuarterDelete,closeAppearanceLink,closeRestoreMercenary,closePlayerModal,closeArrivalOrderModal,
         closeGkPickerModal,closeMatchModal,closeEventModal].forEach(close => close());
     }
 
@@ -1824,7 +1843,8 @@
       const playerRows = snapshot.players.map(p => ({
         id: p.id, name: p.name, pos: p.pos, stats: p.stats, stats_scale: STAT_MAX,
         present: !!p.present, arrival_order: p.arrivalOrder || null,
-        quarters_played: p.quartersPlayed || 0, is_mercenary: !!p.isMercenary
+        quarters_played: p.quartersPlayed || 0, is_mercenary: !!p.isMercenary,
+        mercenary_active_date: p.isMercenary ? p.mercenaryActiveDate || null : null
       }));
       if (!canViewStats() && activeStaffRole !== 'staff') throw new Error('계정 역할이 없습니다.');
       const changedAppearances = (snapshot.appearances || []).filter(a =>
@@ -1832,8 +1852,8 @@
       const changedAttendance = snapshot.attendanceLogs.filter(l =>
         syncedAttendance.get(l.id) !== attendanceFingerprint(l));
       const payload = {
-        players: canViewStats() ? playerRows : playerRows.map(({id,name,pos,is_mercenary,present,arrival_order,quarters_played}) =>
-          ({id,name,pos,is_mercenary,present,arrival_order,quarters_played})),
+        players: canViewStats() ? playerRows : playerRows.map(({id,name,pos,is_mercenary,present,arrival_order,quarters_played,mercenary_active_date}) =>
+          ({id,name,pos,is_mercenary,present,arrival_order,quarters_played,mercenary_active_date})),
         matches: snapshot.matches.map(m => ({
           id: m.id, match_date: m.matchDate, opponent: m.opponent,
           our_score: m.ourScore || 0, opp_score: m.oppScore || 0, notes: m.notes || ''
@@ -2061,8 +2081,18 @@
       return target.attendanceLogs.find(l => l.playerId === playerId && l.matchDate === date && l.checkedOutAt) || null;
     }
 
+    // 선수 원본은 과거 기록과 이름 연결을 위해 모두 보관하고 운영 화면만 날짜별로 필터링한다.
+    function isOperationalPlayer(player, date = getTodayISO()) {
+      return !!player && (!player.isMercenary || player.mercenaryActiveDate === date);
+    }
+    function getOperationalPlayers(target = state, date = getTodayISO()) {
+      return target.players.filter(p => isOperationalPlayer(p, date));
+    }
+    function getArchivedMercenaries(target = state, date = getTodayISO()) {
+      return target.players.filter(p => p.isMercenary && !isOperationalPlayer(p, date));
+    }
     function isAvailable(p, target = state, date = getTodayISO()) {
-      if (!p?.present) return false;
+      if (!p?.present || !isOperationalPlayer(p, date)) return false;
       const departure = getDeparture(p.id, target, date);
       if (!departure) return true;
       // 즉시 귀가자는 쿼터 번호를 수동으로 되돌려도 다시 선발하지 않는다.
@@ -2168,20 +2198,35 @@
       swapSlotId = null; saveState(); renderAll();
     }
 
+    function resetCurrentOperation(target = state) {
+      target.players.forEach(p => {
+        p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0;
+        if (p.isMercenary) p.mercenaryActiveDate = null;
+      });
+      target.quarter = 1;
+      target.ourPlayerLimit = 11;
+      target.allySlots = [];
+      target.selectedIds = [];
+      target.lineup = {};
+      target.previousGkId = null;
+      target.rotationQueue = [];
+      target.lastQuarterUndo = null;
+    }
+
     function getNextArrivalOrder() {
-      const orders = state.players.filter(p => p.present && p.arrivalOrder).map(p => p.arrivalOrder);
+      const orders = getOperationalPlayers().filter(p => p.present && p.arrivalOrder).map(p => p.arrivalOrder);
       return orders.length ? Math.max(...orders) + 1 : 1;
     }
 
     function normalizeArrivalOrders() {
-      const present = state.players.filter(p => p.present).sort((a, b) => (a.arrivalOrder || 999) - (b.arrivalOrder || 999));
+      const present = getOperationalPlayers().filter(p => p.present).sort((a, b) => (a.arrivalOrder || 999) - (b.arrivalOrder || 999));
       present.forEach((p, idx) => { p.arrivalOrder = idx + 1; });
     }
 
     function setPlayerArrivalOrder(pid, newOrder) {
       const target = getPlayerById(pid);
-      if (!target) return;
-      const present = state.players.filter(p => p.present && p.id !== pid).sort((a, b) => (a.arrivalOrder || 999) - (b.arrivalOrder || 999));
+      if (!isOperationalPlayer(target) || !target.present) return;
+      const present = getOperationalPlayers().filter(p => p.present && p.id !== pid).sort((a, b) => (a.arrivalOrder || 999) - (b.arrivalOrder || 999));
       const idx = Math.max(0, Math.min(present.length, newOrder - 1));
       present.splice(idx, 0, target);
       present.forEach((p, i) => { p.arrivalOrder = i + 1; });
@@ -2214,7 +2259,7 @@
     }
 
     function checkInPlayer(player, now = new Date()) {
-      if (!player || player.present) return;
+      if (!isOperationalPlayer(player) || player.present) return;
       const order = getNextArrivalOrder();
       player.present = true;
       player.arrivalOrder = order;
@@ -2718,13 +2763,15 @@
     function renderRoster() {
       const q = document.getElementById('rosterSearchInput').value.trim().toLowerCase();
       const filter = document.getElementById('rosterTypeFilter').value;
-      const list = state.players
+      const operational = getOperationalPlayers();
+      document.getElementById('restoreMercenaryBtn').disabled = !getArchivedMercenaries().length;
+      const list = operational
         .filter(p => p.name.toLowerCase().includes(q))
         .filter(p => filter === 'all' ? true : (filter === 'mercenary' ? p.isMercenary : !p.isMercenary))
         .sort((a, b) => (a.present === b.present ? (a.arrivalOrder || 999) - (b.arrivalOrder || 999) : (a.present ? -1 : 1)));
 
       const date = getTodayISO();
-      const attended = state.players.filter(p=>p.present);
+      const attended = operational.filter(p=>p.present);
       const departed = attended.filter(p=>getDeparture(p.id,state,date));
       const eligible = attended.filter(p=>isAvailable(p,state,date));
       document.getElementById('rosterAttendanceSummary').textContent = `출석 ${attended.length}명 · 출전 가능 ${eligible.length}명 · 귀가 ${departed.length}명${departed.some(p=>isAvailable(p,state,date))?' (이번 Q 인정 포함)':''}`;
@@ -4290,7 +4337,7 @@
       });
       const calledIn = new Set(attendance.filter(a => a.status).map(a => a.playerId));
       const participants = new Set(apps.map(a => a.playerId));
-      if (date === getTodayISO()) target.players.filter(p => p.present).forEach(p=>calledIn.add(p.id));
+      if (date === getTodayISO()) getOperationalPlayers(target,date).filter(p => p.present).forEach(p=>calledIn.add(p.id));
       const rows = target.players.filter(p => calledIn.has(p.id)||participants.has(p.id)).map(p => {
         const log = byPlayer.get(p.id);
         const checkedTime = log?.checkedInAt ? Date.parse(log.checkedInAt) : NaN;
@@ -4652,9 +4699,49 @@
       if (dialog.open) dialog.close();
     }
 
+    function renderRestoreMercenaryList() {
+      const q = document.getElementById('restoreMercenarySearch').value.trim().toLocaleLowerCase('ko');
+      const list = getArchivedMercenaries().filter(p => p.name.toLocaleLowerCase('ko').includes(q))
+        .sort((a,b) => a.name.localeCompare(b.name,'ko') || a.id.localeCompare(b.id));
+      document.getElementById('restoreMercenaryList').innerHTML = list.map(p => `
+        <button type="button" data-restore-mercenary="${escapeHtml(p.id)}" class="w-full flex items-center justify-between gap-2 border border-slate-700 bg-slate-950 rounded-xl px-3 py-2.5 text-left text-xs">
+          <span class="font-bold text-white min-w-0 break-words">${escapeHtml(p.name)} <span class="font-normal text-slate-400">${escapeHtml(p.pos)}</span></span><span class="shrink-0 text-emerald-300 font-bold">불러오기</span>
+        </button>`).join('') || '<p class="text-xs text-slate-400 p-3 text-center">불러올 용병이 없습니다.</p>';
+    }
+    function openRestoreMercenary() {
+      if (!isSupabaseConnected || exclusiveBusy || !canRegisterPlayer(true)) return;
+      document.getElementById('restoreMercenarySearch').value = '';
+      renderRestoreMercenaryList();
+      const dialog = document.getElementById('restoreMercenaryDialog');
+      if (!dialog.open) dialog.showModal();
+    }
+    function closeRestoreMercenary() {
+      const dialog = document.getElementById('restoreMercenaryDialog');
+      if (dialog.open) dialog.close();
+      document.getElementById('restoreMercenarySearch').value = '';
+      document.getElementById('restoreMercenaryList').textContent = '';
+    }
+    async function restoreMercenary(id) {
+      if (!isSupabaseConnected || exclusiveBusy || syncFailed || !canRegisterPlayer(true)) return;
+      const today = getTodayISO();
+      if (state.operationDate !== today) { closeRestoreMercenary(); scheduleRemoteRefresh(0); return; }
+      const p = getPlayerById(id);
+      if (!p?.isMercenary || isOperationalPlayer(p,today)) return;
+      // 동일 ID에 새 일자의 출석을 추가하여 과거 기록과 이름을 그대로 연결한다.
+      p.mercenaryActiveDate = today;
+      p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0;
+      checkInPlayer(p);
+      const log = getDeparture(id);
+      if (log) { log.checkedOutAt = null; log.checkOutQuarter = null; log.departureEffectiveQuarter = null; }
+      closeRestoreMercenary();
+      const pending = saveState();
+      renderAll();
+      if (await pending) showToast(`${p.name} 용병을 오늘 명단에 불러왔습니다.`, 'success');
+    }
+
     function openPlayerModal(pid = null) {
       const existing = pid ? getPlayerById(pid) : null;
-      if (!isSupabaseConnected || exclusiveBusy || !canRegisterPlayer(true) || (pid && !existing)) return;
+      if (!isSupabaseConnected || exclusiveBusy || !canRegisterPlayer(true) || (pid && !isOperationalPlayer(existing))) return;
       document.getElementById('modalTitle').textContent = existing ? (existing.isMercenary ? '용병 정보 수정' : '선수 정보 수정') : (canManagePlayers() ? '새 선수 / 용병 등록' : '새 용병 등록');
       document.getElementById('editPlayerId').value = existing ? existing.id : '';
       document.getElementById('playerNameInput').value = existing ? existing.name : '';
@@ -4700,10 +4787,11 @@
         const p = getPlayerById(editId);
         if (p) {
           p.name = name; p.pos = pos; p.isMercenary = isMercenary;
+          p.mercenaryActiveDate = isMercenary ? getTodayISO() : null;
           if (canViewStats()) p.stats = { ...p.stats, ...stats };
         }
       } else {
-        const player = { id: 'p_' + Date.now() + '_' + crypto.randomUUID(), name, pos, isMercenary, stats, present: false, arrivalOrder: null, quartersPlayed: 0 };
+        const player = { id: 'p_' + Date.now() + '_' + crypto.randomUUID(), name, pos, isMercenary, mercenaryActiveDate: isMercenary ? getTodayISO() : null, stats, present: false, arrivalOrder: null, quartersPlayed: 0 };
         state.players.push(player);
         checkInPlayer(player);
       }
@@ -4712,7 +4800,7 @@
 
     function closePlayerModal() { const m = document.getElementById('playerModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
     function openArrivalOrderModal(pid) {
-      const p = getPlayerById(pid); if (!p) return;
+      const p = getPlayerById(pid); if (!isOperationalPlayer(p)) return;
       document.getElementById('arrivalPlayerId').value = pid;
       document.getElementById('arrivalModalTitle').textContent = `${p.name} 출석 순서`;
       document.getElementById('arrivalOrderInput').value = p.arrivalOrder || 1;
@@ -5056,19 +5144,22 @@
       document.getElementById('rosterTypeFilter').addEventListener('change', renderRoster);
       document.getElementById('checkAllPresentBtn').addEventListener('click', () => {
         const now = new Date();
-        state.players.forEach(p => checkInPlayer(p, now));
+        getOperationalPlayers().forEach(p => checkInPlayer(p, now));
         saveState(); renderAll();
       });
       document.getElementById('resetDayBtn').addEventListener('click', () => {
-        state.players.forEach(p => { p.present = false; p.arrivalOrder = null; p.quartersPlayed = 0; });
-        state.quarter = 1; state.ourPlayerLimit = 11; state.allySlots = []; swapSlotId = null; state.selectedIds = []; state.lineup = {}; state.previousGkId = null; state.rotationQueue = []; state.lastQuarterUndo = null;
+        if (!isSupabaseConnected || exclusiveBusy || syncFailed) return;
+        if (state.operationDate !== getTodayISO()) { scheduleRemoteRefresh(0); return; }
+        if (!confirm('당일 운영 상태를 초기화할까요? 용병은 오늘 명단에서 제외되며 과거 기록은 유지됩니다.')) return;
+        resetCurrentOperation(state);
+        swapSlotId = null;
         saveState(); renderAll();
       });
 
       document.getElementById('rosterListContainer').addEventListener('click', async e => {
         const btn = e.target.closest('button[data-action]'); if (!btn) return;
         const { action, id } = btn.dataset;
-        const p = getPlayerById(id); if (!p) return;
+        const p = getPlayerById(id); if (!isOperationalPlayer(p)) return;
         if (action === 'toggle-present') {
           if (p.present) openArrivalOrderModal(id);
           else { checkInPlayer(p); saveState(); renderAll(); }
@@ -5090,6 +5181,14 @@
         else if (action === 'delete') await deleteMemberPlayer(id);
       });
 
+      document.getElementById('restoreMercenaryBtn').addEventListener('click', openRestoreMercenary);
+      document.getElementById('closeRestoreMercenaryBtn').addEventListener('click', closeRestoreMercenary);
+      document.getElementById('restoreMercenaryDialog').addEventListener('cancel', e => { e.preventDefault(); closeRestoreMercenary(); });
+      document.getElementById('restoreMercenarySearch').addEventListener('input', renderRestoreMercenaryList);
+      document.getElementById('restoreMercenaryList').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-restore-mercenary]');
+        if (btn) restoreMercenary(btn.dataset.restoreMercenary);
+      });
       document.getElementById('addPlayerBtn').addEventListener('click', () => openPlayerModal(null));
       document.getElementById('closeModalBtn').addEventListener('click', closePlayerModal);
       document.getElementById('cancelModalBtn').addEventListener('click', closePlayerModal);

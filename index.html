@@ -441,18 +441,18 @@
         </table>
       </div>
       <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-sm font-extrabold text-white">구장별 통계</h2>
-          <div class="flex flex-wrap gap-2">
-            <button id="openVenueStatsImageBtn" type="button" class="px-3 py-2 rounded-xl bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold disabled:opacity-40">이미지 저장·공유</button>
-            <button id="openVenueManageBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-sky-300 font-bold">구장 목록 관리</button>
-          </div>
           <select id="venueSortSelect" aria-label="구장 통계 정렬" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
             <option value="days_desc">경기일 많은 순</option><option value="days_asc">경기일 적은 순</option>
             <option value="rate_desc">평균 참석률 높은 순</option><option value="rate_asc">평균 참석률 낮은 순</option>
             <option value="avg_desc">평균 참석 인원 많은 순</option><option value="avg_asc">평균 참석 인원 적은 순</option>
             <option value="name_asc">구장명 가나다순</option><option value="name_desc">구장명 가나다 역순</option>
           </select>
+          <div class="ml-auto flex flex-wrap justify-end gap-2">
+            <button id="openVenueStatsImageBtn" type="button" class="px-3 py-2 rounded-xl bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold disabled:opacity-40">이미지 저장·공유</button>
+            <button id="openVenueManageBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-sky-300 font-bold">구장 목록 관리</button>
+          </div>
         </div>
         <div class="overflow-x-auto rounded-xl border border-slate-800">
           <table class="w-full min-w-[450px] text-xs text-left border-collapse">

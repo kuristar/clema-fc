@@ -349,28 +349,25 @@
           </div>
           <p id="allianceHelp" hidden class="text-[11px] text-slate-400 leading-relaxed">회색 연합팀 자리는 전술판에서 두 자리를 차례로 눌러 교환할 수 있습니다. GK는 GK 선택 화면에서 지정하세요. 인원 변경 시 자동 재선발되며 다음 쿼터에도 적용됩니다.</p>
         </div>
-        <div class="flex items-center justify-between gap-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5">
-          <div class="min-w-0"><div class="text-[11px] text-slate-400">오늘 구장</div><div id="todayVenueName" class="text-xs font-bold text-white break-words">미지정</div></div>
-          <button id="openTodayVenueBtn" type="button" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-emerald-300">설정</button>
-        </div>
         <details id="todayOpponentsPanel" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5">
           <summary class="cursor-pointer text-xs font-bold text-slate-200">
-            <span id="todayOpponentsTitle">오늘 상대팀</span>
+            <span id="todayOpponentsTitle">오늘 상대팀 · 구장</span>
           </summary>
-          <div class="mt-3 space-y-2">
-            <form id="todayOpponentForm" class="flex items-center gap-2">
-              <input id="todayOpponentInput" type="text" maxlength="80" required placeholder="상대팀 이름" aria-label="오늘 상대팀 이름" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
-              <button type="submit" class="shrink-0 px-3 py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">+ 추가</button>
-            </form>
-            <div id="todayOpponentsList" class="flex flex-wrap gap-2"></div>
-            <p class="text-[10px] text-slate-400">오늘 등록한 팀은 경기 기록 등록 시 선택할 수 있습니다.</p>
+          <div class="mt-3 space-y-3">
+            <div class="space-y-2">
+              <div class="text-[11px] text-slate-400 font-bold">오늘 상대팀</div>
+              <form id="todayOpponentForm" class="flex items-center gap-2">
+                <input id="todayOpponentInput" type="text" maxlength="80" required placeholder="상대팀 이름" aria-label="오늘 상대팀 이름" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+                <button type="submit" class="shrink-0 px-3 py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">+ 추가</button>
+              </form>
+              <div id="todayOpponentsList" class="flex flex-wrap gap-2"></div>
+              <p class="text-[10px] text-slate-400">오늘 등록한 팀은 경기 기록 등록 시 선택할 수 있습니다.</p>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-700">
+              <div class="min-w-0"><div class="text-[11px] text-slate-400 font-bold">오늘 구장</div><div id="todayVenueName" class="text-xs font-bold text-white break-words">미지정</div></div>
+              <button id="openTodayVenueBtn" type="button" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-emerald-300">설정</button>
+            </div>
           </div>
-        </details>
-        <details id="nextQuarterPreview" class="bg-slate-900 border border-slate-700 rounded-2xl p-3">
-          <summary class="cursor-pointer text-sm font-bold text-emerald-300">
-            <span id="nextQuarterPreviewTitle">다음 쿼터 선발 미리보기</span>
-          </summary>
-          <div id="nextQuarterPreviewContent" class="mt-3"></div>
         </details>
         <div id="pitchContainer" class="pitch-bg relative w-full aspect-[4/5] max-h-[680px] rounded-3xl border-2 border-emerald-700/60 overflow-hidden shadow-2xl">
           <div class="absolute inset-4 border-2 border-white/25 rounded-xl pointer-events-none"></div>
@@ -385,30 +382,38 @@
         </div>
       </section>
 
-      <!-- 선수 명단 섹션 -->
-      <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-col gap-3 max-h-[820px]">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-extrabold text-white">선수 명단 &amp; 출석 순서</h2>
-          <div class="flex flex-wrap gap-1.5">
-            <button id="restoreMercenaryBtn" type="button" class="px-3 py-1.5 rounded-xl border border-slate-600 text-slate-200 text-xs font-bold disabled:opacity-40" disabled>이전 용병</button>
-            <button id="addPlayerBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 선수/용병</button>
+      <!-- 다음 쿼터 미리보기 및 선수 명단 섹션 -->
+      <div class="lg:col-span-5 min-w-0 flex flex-col gap-3">
+        <details id="nextQuarterPreview" class="bg-slate-900 border border-slate-700 rounded-2xl p-3">
+          <summary class="cursor-pointer text-sm font-bold text-emerald-300">
+            <span id="nextQuarterPreviewTitle">다음 쿼터 선발 미리보기</span>
+          </summary>
+          <div id="nextQuarterPreviewContent" class="mt-3"></div>
+        </details>
+        <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-col gap-3 max-h-[820px] min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-extrabold text-white">선수 명단 &amp; 출석 순서</h2>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="restoreMercenaryBtn" type="button" class="px-3 py-1.5 rounded-xl border border-slate-600 text-slate-200 text-xs font-bold disabled:opacity-40" disabled>이전 용병</button>
+              <button id="addPlayerBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 선수/용병</button>
+            </div>
           </div>
-        </div>
-        <div class="flex gap-2">
-          <input id="rosterSearchInput" type="text" placeholder="이름 검색..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
-          <select id="rosterTypeFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white">
-            <option value="all">전체</option>
-            <option value="member">정회원</option>
-            <option value="mercenary">용병</option>
-          </select>
-        </div>
-        <div class="flex gap-2 text-xs">
-          <button id="checkAllPresentBtn" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">전체 출석</button>
-          <button id="resetDayBtn" class="flex-1 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-bold">당일 초기화</button>
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400"><div id="rosterAttendanceSummary" aria-live="polite"></div><span class="text-slate-500">출석 번호 → 귀가 처리</span></div>
-        <div id="rosterListContainer" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
-      </section>
+          <div class="flex gap-2">
+            <input id="rosterSearchInput" type="text" placeholder="이름 검색..." class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
+            <select id="rosterTypeFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white">
+              <option value="all">전체</option>
+              <option value="member">정회원</option>
+              <option value="mercenary">용병</option>
+            </select>
+          </div>
+          <div class="flex gap-2 text-xs">
+            <button id="checkAllPresentBtn" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">전체 출석</button>
+            <button id="resetDayBtn" class="flex-1 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 font-bold">당일 초기화</button>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400"><div id="rosterAttendanceSummary" aria-live="polite"></div><span class="text-slate-500">출석 번호 → 귀가 처리</span></div>
+          <div id="rosterListContainer" class="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1"></div>
+        </section>
+      </div>
     </div>
 
     <!-- 2. 출석 현황 탭 -->
@@ -437,22 +442,26 @@
       </div>
       <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-extrabold text-white">구장별 경기일 및 참석률</h2>
-          <button id="openVenueManageBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-sky-300 font-bold">구장 목록 관리</button>
+          <h2 class="text-sm font-extrabold text-white">구장별 통계</h2>
+          <div class="flex flex-wrap gap-2">
+            <button id="openVenueStatsImageBtn" type="button" class="px-3 py-2 rounded-xl bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold disabled:opacity-40">이미지 저장·공유</button>
+            <button id="openVenueManageBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-sky-300 font-bold">구장 목록 관리</button>
+          </div>
           <select id="venueSortSelect" aria-label="구장 통계 정렬" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
             <option value="days_desc">경기일 많은 순</option><option value="days_asc">경기일 적은 순</option>
             <option value="rate_desc">평균 참석률 높은 순</option><option value="rate_asc">평균 참석률 낮은 순</option>
+            <option value="avg_desc">평균 참석 인원 많은 순</option><option value="avg_asc">평균 참석 인원 적은 순</option>
             <option value="name_asc">구장명 가나다순</option><option value="name_desc">구장명 가나다 역순</option>
           </select>
         </div>
         <div class="overflow-x-auto rounded-xl border border-slate-800">
-          <table class="w-full min-w-[330px] text-xs text-left border-collapse">
-            <thead class="bg-slate-950 text-slate-400"><tr><th scope="col" class="px-3 py-2.5">구장</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">경기일</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">평균 참석률</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">출석 집계일</th></tr></thead>
+          <table class="w-full min-w-[450px] text-xs text-left border-collapse">
+            <thead class="bg-slate-950 text-slate-400"><tr><th scope="col" class="px-3 py-2.5 min-w-[120px]">구장</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">경기일</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">평균 참석 인원</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">평균 참석률</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">출석 집계일</th></tr></thead>
             <tbody id="venueStatsBody"></tbody>
           </table>
         </div>
         <p id="venueStatsSummary" class="text-xs text-slate-400"></p>
-        <p class="text-[11px] text-slate-400 leading-relaxed">같은 날은 1일로 집계. 현재 회원 기준(용병 제외)으로 출석 기록이 있는 날짜의 참석률을 평균합니다.</p>
+        <p class="text-[11px] text-slate-400 leading-relaxed">같은 날은 1일로 집계. 현재 회원 기준(용병 제외)으로 출석 기록이 있는 날짜의 참석 인원과 참석률을 평균합니다.</p>
         <details class="bg-slate-950 border border-slate-800 rounded-xl p-3">
           <summary class="text-xs font-bold text-slate-200 cursor-pointer">경기일별 구장 확인 및 수정</summary>
           <div id="venueDatesList" class="mt-3 space-y-2"></div>
@@ -3078,12 +3087,12 @@
         const attended=present?present.size:null;
         const rate=attended!==null&&memberIds.size?attended/memberIds.size*100:null;
         dayRows.push({date,venue,attended,memberCount:memberIds.size,rate});
-        if(!groups.has(key))groups.set(key,{id:key,name:venue?.name||'미지정',address:venue?.address||'',archivedAt:venue?.archivedAt||null,days:0,attendanceDays:0,sumRate:0});
+        if(!groups.has(key))groups.set(key,{id:key,name:venue?.name||'미지정',address:venue?.address||'',archivedAt:venue?.archivedAt||null,days:0,attendanceDays:0,sumRate:0,sumAttended:0});
         const g=groups.get(key);
         g.days++;
-        if(rate!==null){g.attendanceDays++;g.sumRate+=rate;}
+        if(rate!==null){g.attendanceDays++;g.sumRate+=rate;g.sumAttended+=attended;}
       }
-      const rows=[...groups.values()].map(g=>({...g,rate:g.attendanceDays?g.sumRate/g.attendanceDays:null}));
+      const rows=[...groups.values()].map(g=>({...g,rate:g.attendanceDays?g.sumRate/g.attendanceDays:null,avgAttended:g.attendanceDays?g.sumAttended/g.attendanceDays:null}));
       return {rows,dayRows,totalDates:dates.size,memberCount:memberIds.size,
         assignedDates:dayRows.filter(d=>d.venue).length,attendanceDates:dayRows.filter(d=>d.rate!==null).length};
     }
@@ -3092,28 +3101,35 @@
       const cmpName=(a,b)=>a.name.localeCompare(b.name,'ko')||a.id.localeCompare(b.id);
       return rows.slice().sort((a,b)=>{
         if(sort==='name_asc'||sort==='name_desc')return (sort==='name_asc'?1:-1)*cmpName(a,b);
-        if(sort==='rate_asc'||sort==='rate_desc'){
-          if(a.rate===null||b.rate===null){
-            if(a.rate===null&&b.rate!==null)return 1;
-            if(b.rate===null&&a.rate!==null)return -1;
-          }else if(a.rate!==b.rate)return (sort==='rate_asc'?1:-1)*(a.rate-b.rate);
+        if(['rate_asc','rate_desc','avg_asc','avg_desc'].includes(sort)){
+          const key=sort.startsWith('avg_')?'avgAttended':'rate';
+          const av=a[key],bv=b[key];
+          if(av===null||bv===null){
+            if(av===null&&bv!==null)return 1;
+            if(bv===null&&av!==null)return -1;
+          }else if(av!==bv)return (sort.endsWith('_asc')?1:-1)*(av-bv);
           return b.days-a.days||cmpName(a,b);
         }
         return (sort==='days_asc'?1:-1)*(a.days-b.days)||cmpName(a,b);
       });
     }
 
+    function formatVenueRate(rate) { return rate===null?'—':rate.toFixed(1)+'%'; }
+    function formatVenueAttendance(avg) { return avg===null?'—':avg.toFixed(1)+'명'; }
+
     function renderVenueStats() {
       const stats=buildVenueStats();
       const sort=document.getElementById('venueSortSelect').value;
-      const rateText=rate=>rate===null?'—':rate.toFixed(1)+'%';
+      const rateText=formatVenueRate;
+      document.getElementById('openVenueStatsImageBtn').disabled=!stats.rows.length;
       document.getElementById('venueStatsBody').innerHTML=sortVenueStats(stats.rows,sort).map(r=>`
         <tr class="border-t border-slate-800 text-slate-200">
           <td class="px-3 py-3"><span class="font-bold ${r.id?'text-white':'text-amber-300'} break-words">${escapeHtml(r.name)}</span>${r.archivedAt?'<span class="block text-[10px] text-slate-500">삭제된 구장</span>':''}${r.address?`<span class="block mt-0.5 text-[10px] text-slate-400 break-words">${escapeHtml(r.address)}</span>`:''}</td>
           <td class="px-2 py-3 text-center tabular-nums font-bold">${r.days}일</td>
+          <td class="px-2 py-3 text-center tabular-nums font-bold ${r.avgAttended===null?'text-slate-500':'text-sky-300'}">${formatVenueAttendance(r.avgAttended)}</td>
           <td class="px-2 py-3 text-center tabular-nums font-bold ${r.rate===null?'text-slate-500':'text-emerald-300'}">${rateText(r.rate)}</td>
           <td class="px-2 py-3 text-center tabular-nums text-slate-400">${r.attendanceDays}/${r.days}일</td>
-        </tr>`).join('')||'<tr><td colspan="4" class="px-3 py-6 text-center text-slate-400">해당 시즌의 경기일 기록이 없습니다.</td></tr>';
+        </tr>`).join('')||'<tr><td colspan="5" class="px-3 py-6 text-center text-slate-400">해당 시즌의 경기일 기록이 없습니다.</td></tr>';
       document.getElementById('venueStatsSummary').textContent=`총 ${stats.totalDates}일 · 구장 지정 ${stats.assignedDates}일 · 출석 집계 ${stats.attendanceDates}일 · 집계 회원 ${stats.memberCount}명`;
       document.getElementById('venueDatesList').innerHTML=stats.dayRows.map(d=>`
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-slate-800 pb-2">
@@ -3580,6 +3596,14 @@
           cards:[['총 출석일',stats.totalDates+'일'],['집계 회원',stats.rows.length+'명']],
           pages:paginateStatsSections([{kind:'attendance',label:'선수별 출석률 · 높은 순 (용병 제외)',rows:stats.rows}])};
       }
+      if(mode==='venue'){
+        const stats=buildVenueStats(year,target);
+        if(!stats.rows.length)return null;
+        const sort=document.getElementById('venueSortSelect').value;
+        return {mode,season,year,title:'구장별 통계',fileLabel:'구장별통계',search:'',
+          cards:[['총 경기일',stats.totalDates+'일'],['구장 지정',stats.assignedDates+'일'],['출석 집계',stats.attendanceDates+'일'],['집계 회원',stats.memberCount+'명']],
+          pages:paginateStatsSections([{kind:'venue',label:'구장별 통계',rows:sortVenueStats(stats.rows,sort)}],12)};
+      }
       const stats=buildWinRateStats(year,target);
       const {formations,players,search,roleLabel}=getWinRateDisplayRows(stats);
       const sections=[];
@@ -3595,6 +3619,7 @@
 
     // 실제 화면에 표시되는 집계값만 사용하고 연락처, 생년, 능력치 등의 정보는 내보내지 않는다.
     function drawSeasonStatsImage(report,logo,pageIndex=0) {
+      if(report.mode==='venue')return drawVenueStatsImage(report,logo,pageIndex);
       const W=1080,P=48,C=W-P*2,rowH=66;
       const sections=report.pages[pageIndex];
       if(!sections)throw new Error('이미지 페이지가 없습니다.');
@@ -3679,6 +3704,76 @@
       return canvas;
     }
 
+    function drawVenueStatsImage(report,logo,pageIndex=0) {
+      const rows=report.pages[pageIndex]?.[0]?.rows;
+      if(!rows)throw new Error('이미지 페이지가 없습니다.');
+      const W=1080,P=40,C=W-P*2,nameW=340,lineH=34;
+      const canvas=document.createElement('canvas');
+      let ctx=canvas.getContext('2d');
+      if(!ctx)throw new Error('이미지 생성 기능을 사용할 수 없습니다.');
+      const font=(size,weight=700)=>weight+' '+size+'px "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif';
+      function wrapName(value) {
+        ctx.font=font(28,800);
+        const lines=[];let line='';
+        for(const ch of String(value)){
+          if(line&&ctx.measureText(line+ch).width>nameW){lines.push(line.trimEnd());line=ch.trimStart();}
+          else line+=ch;
+        }
+        if(line)lines.push(line.trimEnd());
+        return lines.length?lines:['—'];
+      }
+      const layouts=rows.map(r=>{
+        const lines=wrapName(r.name);
+        return {r,lines,h:Math.max(88,28+lines.length*lineH+(r.archivedAt?27:0))};
+      });
+      const tableY=253,headerH=66,footerH=50;
+      const H=tableY+headerH+layouts.reduce((sum,x)=>sum+x.h,0)+footerH;
+      canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');
+      const colors={bg:'#0b1117',panel:'#142030',panel2:'#101a27',line:'#28384b',muted:'#a1afc1',white:'#f8fafc',accent:'#34d399',sky:'#7dd3fc',amber:'#fbbf24'};
+      function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
+      function text(value,x,y,size=26,color=colors.white,weight=700,align='left',maxWidth=null){
+        ctx.font=font(size,weight);ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';
+        if(maxWidth===null)ctx.fillText(String(value),x,y);
+        else ctx.fillText(String(value),x,y,maxWidth);
+      }
+      rect(0,0,W,H,colors.bg);rect(P,34,6,113,colors.accent);
+      if(logo)ctx.drawImage(logo,P+22,43,82,82);
+      const titleX=logo?P+124:P+22;
+      text('끌레마 FC  ·  '+report.season,titleX,54,28,colors.accent,800,'left',W-P-titleX-90);
+      text(report.title,titleX,108,46,colors.white,900,'left',W-P-titleX);
+      if(report.pages.length>1)text((pageIndex+1)+' / '+report.pages.length,W-P,34,21,colors.muted,600,'right');
+      const cardGap=12,cardW=(C-(report.cards.length-1)*cardGap)/report.cards.length;
+      report.cards.forEach(([label,value],i)=>{
+        const x=P+i*(cardW+cardGap);
+        rect(x,166,cardW,70,colors.panel);text(label,x+15,187,20,colors.muted,600);
+        text(value,x+15,217,29,i===2?colors.accent:colors.white,800,'left',cardW-30);
+      });
+      let y=tableY;
+      rect(P,y,C,headerH,'#223249');
+      const col={days:P+416,avg:P+570,rate:P+748,coverage:P+916};
+      text('구장',P+16,y+headerH/2,24,colors.muted,700);
+      text('경기일',col.days,y+headerH/2,22,colors.muted,700,'center');
+      text('평균 참석 인원',col.avg,y+headerH/2,21,colors.muted,700,'center',155);
+      text('평균 참석률',col.rate,y+headerH/2,22,colors.muted,700,'center',154);
+      text('출석 집계일',col.coverage,y+headerH/2,22,colors.muted,700,'center',145);
+      y+=headerH;
+      layouts.forEach(({r,lines,h},i)=>{
+        const cy=y+h/2;
+        rect(P,y,C,h,i%2?colors.panel:colors.panel2);
+        const nameH=lines.length*lineH+(r.archivedAt?27:0);
+        let nameY=cy-nameH/2+lineH/2;
+        lines.forEach(line=>{text(line,P+16,nameY,28,r.id?colors.white:colors.amber,800,'left',nameW);nameY+=lineH;});
+        if(r.archivedAt)text('삭제된 구장',P+16,nameY-3,19,colors.muted,600);
+        text(r.days+'일',col.days,cy,28,colors.white,800,'center',120);
+        text(formatVenueAttendance(r.avgAttended),col.avg,cy,30,r.avgAttended===null?colors.muted:colors.sky,800,'center',150);
+        text(formatVenueRate(r.rate),col.rate,cy,30,r.rate===null?colors.muted:colors.accent,800,'center',150);
+        text(r.attendanceDays+'/'+r.days+'일',col.coverage,cy,25,colors.muted,700,'center',140);
+        rect(P,y+h-1,C,1,colors.line);y+=h;
+      });
+      text('FC CLEMA  ·  EST. 1999',W-P,y+footerH/2,20,colors.muted,500,'right');
+      return canvas;
+    }
+
     let seasonImageMode='attendance',seasonImageSnapshot=null,seasonImageLogo=null,seasonImagePage=0;
     let seasonImageToken=0,seasonImageUrl=null,seasonImageBlob=null,seasonImageFilename='';
     function releaseSeasonStatsImage() {
@@ -3721,9 +3816,9 @@
         if(syncFailed){status.textContent='저장되지 않은 변경사항이 있습니다. 새로고침 후 다시 시도하세요.';return;}
         const scope=document.getElementById('seasonImageScope').value;
         const report=buildSeasonStatsImageData(seasonImageMode,scope,activeSeasonYear);
-        if(!report || !report.pages.length){status.textContent='선택한 시즌에 출석 기록 또는 등록 회원이 없습니다.';return;}
+        if(!report || !report.pages.length){status.textContent=seasonImageMode==='venue'?'선택한 시즌의 경기일 기록이 없습니다.':'선택한 시즌에 출석 기록 또는 등록 회원이 없습니다.';return;}
         status.textContent='이미지 생성 중...';
-        const fontText=['끌레마 FC 시즌 승률 분석 선수별 출석률 포메이션 경기 승 무 패 득점 실점 전체 출석 확인 복수 미연결 용병 제외 회원 높은 순',
+        const fontText=['끌레마 FC 시즌 승률 분석 선수별 출석률 포메이션 경기 승 무 패 득점 실점 전체 출석 확인 복수 미연결 용병 제외 회원 높은 순 구장별 통계 경기일 평균 참석 인원 참석률 집계일 구장 지정 미지정 삭제됨 명',
           report.search,...report.pages.flatMap(page=>page.flatMap(section=>section.rows.map(row=>row.name||row.label)))].join(' ');
         const fontReady=document.fonts?.load?Promise.race([document.fonts.load('700 28px "Noto Sans KR"',fontText).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))]):Promise.resolve();
         const [logo]=await Promise.all([Promise.race([reportLogo(),new Promise(resolve=>setTimeout(()=>resolve(null),1800))]),fontReady]);
@@ -3771,8 +3866,8 @@
     function openSeasonStatsImage(mode) {
       if(!isSupabaseConnected||exclusiveBusy)return;
       seasonImageMode=mode;
-      document.getElementById('seasonStatsImageTitle').textContent=mode==='attendance'?'출석률 이미지':'승률 분석 이미지';
-      document.getElementById('seasonImageScopeRow').hidden=mode==='attendance';
+      document.getElementById('seasonStatsImageTitle').textContent=mode==='venue'?'구장별 통계 이미지':mode==='attendance'?'출석률 이미지':'승률 분석 이미지';
+      document.getElementById('seasonImageScopeRow').hidden=mode!=='winrate';
       document.getElementById('seasonImageScope').value='all';
       const dialog=document.getElementById('seasonStatsImageDialog');
       if(!dialog.open)dialog.showModal();
@@ -4122,7 +4217,7 @@
       const teams = getTodayOpponents();
       const title = document.getElementById('todayOpponentsTitle');
       const list = document.getElementById('todayOpponentsList');
-      if (title) title.textContent = `오늘 상대팀 (${teams.length})`;
+      if (title) title.textContent = `오늘 상대팀 (${teams.length}) · 구장`;
       if (list) list.innerHTML = teams.length ? teams.map(name =>
         `<span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-950 border border-slate-700 text-xs text-slate-200 max-w-full"><span class="break-all">${escapeHtml(name)}</span><button type="button" data-remove-opponent="${escapeHtml(name)}" class="shrink-0 text-rose-400 hover:text-rose-300 font-bold px-1" aria-label="${escapeHtml(name)} 삭제">✕</button></span>`
       ).join('') : '<span class="text-xs text-slate-400">등록된 상대팀 없음</span>';
@@ -5806,6 +5901,7 @@
       document.getElementById('formationWinRateSortSelect').addEventListener('change',()=>renderWinRates());
       document.getElementById('openWinRateImageBtn').addEventListener('click',()=>openSeasonStatsImage('winrate'));
       document.getElementById('openAttendanceRateImageBtn').addEventListener('click',()=>openSeasonStatsImage('attendance'));
+      document.getElementById('openVenueStatsImageBtn').addEventListener('click',()=>openSeasonStatsImage('venue'));
       document.getElementById('closeSeasonStatsImageBtn').addEventListener('click',closeSeasonStatsImage);
       document.getElementById('seasonStatsImageDialog').addEventListener('cancel',e=>{e.preventDefault();closeSeasonStatsImage();});
       document.getElementById('seasonImageScope').addEventListener('change',prepareSeasonStatsImage);

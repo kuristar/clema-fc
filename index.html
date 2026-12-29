@@ -59,6 +59,8 @@
     #matchReportDialog::backdrop { background: rgba(0, 0, 0, .75); }
     #memberProfileDialog { width: min(94vw, 500px); max-height: 90vh; max-height: 90dvh; margin: auto; padding: 0; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 16px; overflow-y: auto; }
     #memberProfileDialog::backdrop { background: rgba(0, 0, 0, .75); }
+    #venueDialog { width:min(94vw,480px); max-height:90vh; max-height:90dvh; margin:auto; padding:0; border:1px solid #334155; border-radius:16px; background:#0f172a; color:#f8fafc; overflow-y:auto; }
+    #venueDialog::backdrop { background:rgba(0,0,0,.75); }
     #quarterDeleteDialog { width:min(94vw,500px); max-height:90vh; max-height:90dvh; margin:auto; padding:0; border:1px solid #334155; border-radius:16px; background:#0f172a; color:#f8fafc; overflow-y:auto; }
     #quarterDeleteDialog::backdrop { background:rgba(0,0,0,.75); }
     body { background-color: #0b1117; color: #f1f5f9; }
@@ -347,6 +349,10 @@
           </div>
           <p id="allianceHelp" hidden class="text-[11px] text-slate-400 leading-relaxed">회색 연합팀 자리는 전술판에서 두 자리를 차례로 눌러 교환할 수 있습니다. GK는 GK 선택 화면에서 지정하세요. 인원 변경 시 자동 재선발되며 다음 쿼터에도 적용됩니다.</p>
         </div>
+        <div class="flex items-center justify-between gap-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5">
+          <div class="min-w-0"><div class="text-[11px] text-slate-400">오늘 구장</div><div id="todayVenueName" class="text-xs font-bold text-white break-words">미지정</div></div>
+          <button id="openTodayVenueBtn" type="button" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-emerald-300">설정</button>
+        </div>
         <details id="todayOpponentsPanel" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5">
           <summary class="cursor-pointer text-xs font-bold text-slate-200">
             <span id="todayOpponentsTitle">오늘 상대팀</span>
@@ -415,6 +421,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <input id="attendanceDateInput" type="date" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
           <button id="addAttendanceDateBtn" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">날짜 추가</button>
+          <button id="openAttendanceVenueBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-emerald-300">구장 설정</button>
           <button id="deleteAttendanceDateBtn" type="button" class="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">날짜 삭제</button>
         </div>
         <div class="flex gap-2">
@@ -428,6 +435,28 @@
           <tbody id="attendanceTableBody"></tbody>
         </table>
       </div>
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-extrabold text-white">구장별 경기일 및 참석률</h2>
+          <select id="venueSortSelect" aria-label="구장 통계 정렬" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="days_desc">경기일 많은 순</option><option value="days_asc">경기일 적은 순</option>
+            <option value="rate_desc">평균 참석률 높은 순</option><option value="rate_asc">평균 참석률 낮은 순</option>
+            <option value="name_asc">구장명 가나다순</option><option value="name_desc">구장명 가나다 역순</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full min-w-[330px] text-xs text-left border-collapse">
+            <thead class="bg-slate-950 text-slate-400"><tr><th scope="col" class="px-3 py-2.5">구장</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">경기일</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">평균 참석률</th><th scope="col" class="px-2 py-2.5 text-center whitespace-nowrap">출석 집계일</th></tr></thead>
+            <tbody id="venueStatsBody"></tbody>
+          </table>
+        </div>
+        <p id="venueStatsSummary" class="text-xs text-slate-400"></p>
+        <p class="text-[11px] text-slate-400 leading-relaxed">같은 날은 1일로 집계. 현재 회원 기준(용병 제외)으로 출석 기록이 있는 날짜의 참석률을 평균합니다.</p>
+        <details class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <summary class="text-xs font-bold text-slate-200 cursor-pointer">경기일별 구장 확인 및 수정</summary>
+          <div id="venueDatesList" class="mt-3 space-y-2"></div>
+        </details>
+      </section>
     </div>
 
     <!-- 3. 경기/전적 & 공격포인트 탭 -->
@@ -435,9 +464,9 @@
       <div id="recordSummaryCards" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm font-extrabold text-white">경기 기록</h2>
-            <div class="flex flex-wrap justify-end gap-1.5"><button id="openMatchReportBtn" type="button" class="px-3 py-1.5 rounded-xl bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold">결과 이미지 공유</button><button id="openAddMatchBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 경기 등록</button></div>
+            <div class="flex flex-wrap justify-end gap-1.5"><button id="openMatchVenueBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-emerald-300 text-xs font-bold">구장 설정</button><button id="openMatchReportBtn" type="button" class="px-3 py-1.5 rounded-xl bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold">결과 이미지 공유</button><button id="openAddMatchBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 경기 등록</button></div>
           </div>
           <div id="matchesListContainer" class="space-y-2"></div>
         </section>
@@ -628,6 +657,36 @@
       <input id="restoreMercenarySearch" type="search" autocomplete="off" placeholder="이름 검색" aria-label="이전 용병 이름 검색" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
       <div id="restoreMercenaryList" class="space-y-1.5 max-h-[50dvh] overflow-y-auto"></div>
     </div>
+  </dialog>
+
+  <dialog id="venueDialog" aria-labelledby="venueDialogTitle">
+    <form id="venueForm" class="p-4 space-y-3">
+      <div class="flex justify-between items-center gap-2">
+        <h2 id="venueDialogTitle" class="text-sm font-extrabold text-white">경기일 구장 설정</h2>
+        <button id="closeVenueBtn" type="button" aria-label="닫기" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200">×</button>
+      </div>
+      <label class="block space-y-1.5 text-xs font-bold text-slate-300">경기일
+        <input id="venueDateInput" type="date" required class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+      </label>
+      <label class="block space-y-1.5 text-xs font-bold text-slate-300">구장 선택
+        <select id="venueSelect" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"></select>
+      </label>
+      <p id="venueSelectedAddress" hidden class="text-xs text-slate-400 break-words"></p>
+      <div id="venueNewFields" hidden class="space-y-3">
+        <label class="block space-y-1.5 text-xs font-bold text-slate-300">구장명
+          <input id="venueNameInput" type="text" maxlength="80" placeholder="예: ○○축구장" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+        </label>
+        <label class="block space-y-1.5 text-xs font-bold text-slate-300">주소 (선택)
+          <input id="venueAddressInput" type="text" maxlength="200" placeholder="주소 또는 위치" class="w-full rounded-xl px-3 py-2.5 bg-slate-950 border border-slate-700 text-white text-sm"/>
+        </label>
+      </div>
+      <p class="text-[11px] text-slate-400 leading-relaxed">같은 경기일의 모든 경기에 적용됩니다. 미지정으로 저장하면 날짜 연결만 해제됩니다.</p>
+      <p id="venueStatus" class="text-xs text-amber-300" aria-live="polite"></p>
+      <div class="flex gap-2">
+        <button id="cancelVenueBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-700 text-xs font-bold">취소</button>
+        <button id="saveVenueBtn" type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-xs font-bold disabled:opacity-40">저장</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="memberProfileDialog" aria-labelledby="memberProfileTitle">
@@ -922,7 +981,7 @@
 
   <!-- 경기 등록/수정 모달 -->
   <div id="matchModal" class="hidden fixed inset-0 z-[140] items-center justify-center bg-black/75 p-4">
-    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-3">
+    <div class="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-3">
       <div class="flex items-center justify-between">
         <h3 id="matchModalTitle" class="text-sm font-extrabold text-white">경기 기록 등록</h3>
         <button id="closeMatchModalBtn" class="text-slate-400 hover:text-white font-bold">✕</button>
@@ -930,6 +989,10 @@
       <form id="matchForm" class="space-y-2.5">
         <input id="editMatchId" type="hidden" />
         <input id="matchDateInput" type="date" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-700 px-3 py-2">
+          <span class="min-w-0 text-xs text-slate-300 break-words">해당일 구장: <strong id="matchVenueLabel" class="text-sky-300">미지정</strong></span>
+          <button id="editMatchVenueBtn" type="button" title="경기일 구장을 별도로 저장합니다." class="shrink-0 px-2 py-1 rounded-lg bg-slate-800 text-sky-300 text-xs font-bold">설정</button>
+        </div>
         <div id="matchTodayOpponentSection" class="hidden">
           <label for="matchTodayOpponentSelect" class="block mb-1 text-xs font-bold text-slate-300">오늘 등록된 상대팀</label>
           <select id="matchTodayOpponentSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
@@ -1209,6 +1272,8 @@
         rotationQueue: [],
         lastQuarterUndo: null,
         todayOpponents: null,
+        venues: [],
+        venueDays: [],
         attendanceLogs: [],
         matches: [],
         matchEvents: [],
@@ -1352,12 +1417,13 @@
       document.getElementById('rosterSearchInput').value = '';
       document.getElementById('memberSearchInput').value = '';
       document.getElementById('memberRoleFilter').value = 'all';
+      document.getElementById('venueSortSelect').value = 'days_desc';
       document.getElementById('winRateSearchInput').value = '';
       document.getElementById('winRateSortSelect').value = 'rate';
       document.getElementById('winRateRoleSelect').value = 'field';
       document.getElementById('formationWinRateSortSelect').value = 'rate';
       document.querySelectorAll('#appShell form').forEach(form => form.reset());
-      [closeQuarterDelete, closeAbilityImage, closeMemberImage, closeMemberProfile, closeMatchReport, closeSeasonStatsImage, closeAppearanceLink, closeFormationHelp, closeRestoreMercenary, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
+      [closeQuarterDelete, closeAbilityImage, closeMemberImage, closeMemberProfile, closeVenueDialog, closeMatchReport, closeSeasonStatsImage, closeAppearanceLink, closeFormationHelp, closeRestoreMercenary, closePlayerModal, closeArrivalOrderModal, closeGkPickerModal, closePwModal, closeMatchModal, closeEventModal].forEach(close => close());
       ['statSlidersContainer', 'eventListContainer', 'eventPlayerSelect', 'gkPickerList', 'eventModalTitle', 'eventModalSub', 'arrivalModalTitle', 'arrivalDepartureInfo'].forEach(id => {
         document.getElementById(id).textContent = '';
       });
@@ -1437,12 +1503,12 @@
 
     // 읽기 전용. 원격 데이터가 비어 있어도 로컬 데이터를 자동 등록하지 않는다.
     async function readAllFromSupabase(epoch = authEpoch) {
-      const readRows = async (table, columns = '*') => {
+      const readRows = async (table, columns = '*', orderBy = 'id') => {
         const rows = [];
         const pageSize = 500;
         for (let offset = 0; ; ) {
           if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
-          const { data, error, count, status } = await supabaseClient.from(table).select(columns, { count: 'exact' }).order('id').range(offset, offset + pageSize - 1);
+          const { data, error, count, status } = await supabaseClient.from(table).select(columns, { count: 'exact' }).order(orderBy).range(offset, offset + pageSize - 1);
           if (error) throw Object.assign(error,{status});
           if (!data || data.length === 0) break;
           rows.push(...data);
@@ -1451,7 +1517,11 @@
         }
         return { data: rows };
       };
-      const [pRes, msRes, attRes, mRes, evRes, appRes] = await Promise.all([
+      const readVenueRows=(table,columns,orderBy)=>readRows(table,columns,orderBy).catch(err=>{
+        if (['42P01','PGRST205','42703','PGRST204'].includes(err.code)) throw new Error('Supabase SQL Editor에서 venue_migration.sql을 먼저 실행하세요.');
+        throw err;
+      });
+      const [pRes, msRes, attRes, mRes, evRes, appRes, venueRes, venueDaysRes] = await Promise.all([
         readRows('clema_players', 'id,name,pos,stats,stats_scale,present,arrival_order,quarters_played,gk_quarters_played,is_mercenary,mercenary_active_date,jersey_number,uniform_size,uniform_bottom_size,birth_year,member_type,phone').catch(err => {
           if (['42703','PGRST204'].includes(err.code) && /gk_quarters_played/i.test(err.message || '')) {
             throw new Error('Supabase SQL Editor에서 gk_rotation_migration.sql을 먼저 실행하세요.');
@@ -1486,10 +1556,12 @@
             throw new Error('Supabase SQL Editor에서 player_appearance_migration.sql을 먼저 실행하세요.');
           }
           throw err;
-        })
+        }),
+        readVenueRows('clema_venues','id,name,address','id'),
+        readVenueRows('clema_venue_days','match_date,venue_id','match_date')
       ]);
       if (epoch !== authEpoch) throw new Error('세션이 변경되었습니다.');
-      const firstErr = [pRes.error, msRes.error, attRes.error, mRes.error, evRes.error, appRes.error].find(Boolean);
+      const firstErr = [pRes.error, msRes.error, attRes.error, mRes.error, evRes.error, appRes.error, venueRes.error, venueDaysRes.error].find(Boolean);
       if (firstErr) {
         if (msRes.error && /rotation_queue/i.test(msRes.error.message || '') && ['42703', 'PGRST204'].includes(msRes.error.code)) {
           throw new Error('Supabase SQL Editor에서 rotation_queue_migration.sql을 먼저 실행하세요.');
@@ -1537,6 +1609,8 @@
         remote.lastQuarterUndo = msRes.data.last_quarter_undo || null;
         remote.todayOpponents = normalizeTodayOpponents(msRes.data.today_opponents);
       }
+      remote.venues = (venueRes.data || []).map(r=>({id:String(r.id),name:r.name,address:r.address||''}));
+      remote.venueDays = (venueDaysRes.data || []).map(r=>({matchDate:r.match_date,venueId:String(r.venue_id)}));
       remote.attendanceLogs = (attRes.data || []).map(r => ({
         id: r.id, matchDate: r.match_date, playerId: r.player_id, status: !!r.status,
         checkedInAt: r.checked_in_at || null, checkInQuarter: r.check_in_quarter ?? null, checkInOrder: r.check_in_order ?? null, checkedOutAt: r.checked_out_at || null,
@@ -1650,14 +1724,14 @@
 
     function isEditOpen() {
       return !!recordStatsEditor ||
-        ['memberProfileDialog','quarterDeleteDialog','appearanceLinkDialog','restoreMercenaryDialog'].some(id => document.getElementById(id).open) ||
+        ['memberProfileDialog','venueDialog','quarterDeleteDialog','appearanceLinkDialog','restoreMercenaryDialog'].some(id => document.getElementById(id).open) ||
         ['playerModal','arrivalOrderModal','gkPickerModal','matchModal','eventModal'].some(id => !document.getElementById(id).classList.contains('hidden'));
     }
 
     function closeStaleEditors() {
       recordStatsEditor = null;
       swapSlotId = null;
-      [closeMemberProfile,closeQuarterDelete,closeAppearanceLink,closeRestoreMercenary,closePlayerModal,closeArrivalOrderModal,
+      [closeMemberProfile,closeVenueDialog,closeQuarterDelete,closeAppearanceLink,closeRestoreMercenary,closePlayerModal,closeArrivalOrderModal,
         closeGkPickerModal,closeMatchModal,closeEventModal].forEach(close => close());
     }
 
@@ -2920,11 +2994,196 @@
       return target.players.filter(p=>!p.isMercenary);
     }
 
+    // 구장은 운영일 상태와 분리해 과거 경기일의 연결 및 등록 목록을 보존한다.
+    function getVenueForDate(date, target = state) {
+      const id=target.venueDays.find(d=>d.matchDate===date)?.venueId;
+      return id ? target.venues.find(v=>v.id===id)||null : null;
+    }
+
+    function renderTodayVenue() {
+      document.getElementById('todayVenueName').textContent=getVenueForDate(getTodayISO())?.name||'미지정';
+    }
+
+    function renderMatchVenueLabel() {
+      const date=document.getElementById('matchDateInput').value;
+      document.getElementById('matchVenueLabel').textContent=getVenueForDate(date)?.name||'미지정';
+    }
+
+    function isVenueDate(value) {
+      if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value.slice(0,4)==='0000')return false;
+      const t=Date.parse(value+'T00:00:00Z');
+      return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===value;
+    }
+
+    function normalizeVenueName(value) { return String(value??'').trim().replace(/\s+/g,' '); }
+
+    // 기존 출석 통계와 같은 현재 정회원 분모, 날짜별 실제 출석 O만 집계한다.
+    // 같은 날의 복수 경기/쿼터/출석 로그를 합치고 미기록 날짜는 평균 분모에서 제외.
+    function buildVenueStats(year=activeSeasonYear,target=state,today=getTodayISO()) {
+      const memberIds=new Set(getMemberPlayers(target).map(p=>p.id));
+      const isDate=d=>isVenueDate(d)&&d<=today&&isInSeason(d,year);
+      const dates=new Set();
+      const byDate=new Map();
+      for(const log of target.attendanceLogs){
+        if(!isDate(log.matchDate))continue;
+        dates.add(log.matchDate);
+        if(!memberIds.has(log.playerId))continue;
+        if(!byDate.has(log.matchDate))byDate.set(log.matchDate,new Set());
+        if(log.status)byDate.get(log.matchDate).add(log.playerId);
+      }
+      for(const record of [...target.matches,...target.appearances])if(isDate(record.matchDate))dates.add(record.matchDate);
+      const venues=new Map(target.venues.map(v=>[v.id,v]));
+      const dateVenue=new Map(target.venueDays.map(d=>[d.matchDate,d.venueId]));
+      const groups=new Map(),dayRows=[];
+      for(const date of [...dates].sort().reverse()){
+        const venue=venues.get(dateVenue.get(date))||null;
+        const key=venue?.id||'';
+        const present=byDate.get(date);
+        const attended=present?present.size:null;
+        const rate=attended!==null&&memberIds.size?attended/memberIds.size*100:null;
+        dayRows.push({date,venue,attended,memberCount:memberIds.size,rate});
+        if(!groups.has(key))groups.set(key,{id:key,name:venue?.name||'미지정',address:venue?.address||'',days:0,attendanceDays:0,sumRate:0});
+        const g=groups.get(key);
+        g.days++;
+        if(rate!==null){g.attendanceDays++;g.sumRate+=rate;}
+      }
+      const rows=[...groups.values()].map(g=>({...g,rate:g.attendanceDays?g.sumRate/g.attendanceDays:null}));
+      return {rows,dayRows,totalDates:dates.size,memberCount:memberIds.size,
+        assignedDates:dayRows.filter(d=>d.venue).length,attendanceDates:dayRows.filter(d=>d.rate!==null).length};
+    }
+
+    function sortVenueStats(rows,sort='days_desc') {
+      const cmpName=(a,b)=>a.name.localeCompare(b.name,'ko')||a.id.localeCompare(b.id);
+      return rows.slice().sort((a,b)=>{
+        if(sort==='name_asc'||sort==='name_desc')return (sort==='name_asc'?1:-1)*cmpName(a,b);
+        if(sort==='rate_asc'||sort==='rate_desc'){
+          if(a.rate===null||b.rate===null){
+            if(a.rate===null&&b.rate!==null)return 1;
+            if(b.rate===null&&a.rate!==null)return -1;
+          }else if(a.rate!==b.rate)return (sort==='rate_asc'?1:-1)*(a.rate-b.rate);
+          return b.days-a.days||cmpName(a,b);
+        }
+        return (sort==='days_asc'?1:-1)*(a.days-b.days)||cmpName(a,b);
+      });
+    }
+
+    function renderVenueStats() {
+      const stats=buildVenueStats();
+      const sort=document.getElementById('venueSortSelect').value;
+      const rateText=rate=>rate===null?'—':rate.toFixed(1)+'%';
+      document.getElementById('venueStatsBody').innerHTML=sortVenueStats(stats.rows,sort).map(r=>`
+        <tr class="border-t border-slate-800 text-slate-200">
+          <td class="px-3 py-3"><span class="font-bold ${r.id?'text-white':'text-amber-300'} break-words">${escapeHtml(r.name)}</span>${r.address?`<span class="block mt-0.5 text-[10px] text-slate-400 break-words">${escapeHtml(r.address)}</span>`:''}</td>
+          <td class="px-2 py-3 text-center tabular-nums font-bold">${r.days}일</td>
+          <td class="px-2 py-3 text-center tabular-nums font-bold ${r.rate===null?'text-slate-500':'text-emerald-300'}">${rateText(r.rate)}</td>
+          <td class="px-2 py-3 text-center tabular-nums text-slate-400">${r.attendanceDays}/${r.days}일</td>
+        </tr>`).join('')||'<tr><td colspan="4" class="px-3 py-6 text-center text-slate-400">해당 시즌의 경기일 기록이 없습니다.</td></tr>';
+      document.getElementById('venueStatsSummary').textContent=`총 ${stats.totalDates}일 · 구장 지정 ${stats.assignedDates}일 · 출석 집계 ${stats.attendanceDates}일 · 집계 회원 ${stats.memberCount}명`;
+      document.getElementById('venueDatesList').innerHTML=stats.dayRows.map(d=>`
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-slate-800 pb-2">
+          <div class="min-w-0"><div class="text-slate-400">${escapeHtml(d.date)} · ${d.rate===null?'출석 미집계':d.attended+'/'+d.memberCount+'명 ('+rateText(d.rate)+')'}</div><div class="font-bold text-slate-100 break-words mt-0.5">${escapeHtml(d.venue?.name||'미지정')}</div></div>
+          <button type="button" data-venue-date="${escapeHtml(d.date)}" class="shrink-0 rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-sky-300 font-bold">설정</button>
+        </div>`).join('')||'<p class="text-xs text-slate-500">경기일 기록이 없습니다.</p>';
+    }
+
+    function renderVenueSelection() {
+      const select=document.getElementById('venueSelect');
+      const date=document.getElementById('venueDateInput').value;
+      select.innerHTML='<option value="">미지정</option>'+state.venues.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko')||a.id.localeCompare(b.id)).map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)}${v.address?' · '+escapeHtml(v.address):''}</option>`).join('')+'<option value="__new__">+ 새 구장 등록</option>';
+      const current=getVenueForDate(date);
+      select.value=current?.id||(state.venues.length?'':'__new__');
+      document.getElementById('venueNameInput').value='';
+      document.getElementById('venueAddressInput').value='';
+      updateVenueFields();
+    }
+
+    function updateVenueFields() {
+      const value=document.getElementById('venueSelect').value,create=value==='__new__';
+      const v=state.venues.find(x=>x.id===value);
+      document.getElementById('venueNewFields').hidden=!create;
+      document.getElementById('venueNameInput').required=create;
+      const address=document.getElementById('venueSelectedAddress');
+      address.hidden=!v?.address;
+      address.textContent=v?.address||'';
+      document.getElementById('venueStatus').textContent='';
+    }
+
+    function openVenueDialog(date=getTodayISO()) {
+      if(!isSupabaseConnected||exclusiveBusy)return;
+      document.getElementById('venueDateInput').value=isVenueDate(date)?date:getTodayISO();
+      renderVenueSelection();
+      const dialog=document.getElementById('venueDialog');
+      if(!dialog.open)dialog.showModal();
+    }
+
+    function closeVenueDialog() {
+      const dialog=document.getElementById('venueDialog');
+      if(dialog.open)dialog.close();
+      document.getElementById('venueForm').reset();
+      for(const id of ['venueNameInput','venueAddressInput','venueDateInput'])document.getElementById(id).value='';
+      document.getElementById('venueSelect').textContent='';
+      document.getElementById('venueNewFields').hidden=true;
+      document.getElementById('venueNameInput').required=false;
+      document.getElementById('venueSelectedAddress').hidden=true;
+      document.getElementById('venueSelectedAddress').textContent='';
+      document.getElementById('venueStatus').textContent='';
+      document.getElementById('saveVenueBtn').disabled=false;
+    }
+
+    async function saveVenueDay(e) {
+      e.preventDefault();
+      if(!isSupabaseConnected||exclusiveBusy||!['director','coach','staff'].includes(activeStaffRole))return;
+      const el=id=>document.getElementById(id),status=el('venueStatus'),btn=el('saveVenueBtn'),shell=el('appShell');
+      const date=el('venueDateInput').value,selection=el('venueSelect').value;
+      if(!isVenueDate(date)){status.textContent='올바른 경기일을 선택하세요.';return;}
+      let payload={match_date:date,mode:'clear'};
+      if(selection==='__new__'){
+        const name=normalizeVenueName(el('venueNameInput').value),address=el('venueAddressInput').value.trim();
+        if(!name||name.length>80||address.length>200){status.textContent='구장명과 주소를 확인하세요.';return;}
+        if(state.venues.some(v=>normalizeVenueName(v.name).toLocaleLowerCase('ko')===name.toLocaleLowerCase('ko'))){
+          status.textContent='같은 이름의 구장이 있습니다. 기존 구장을 선택하세요.';return;
+        }
+        payload={match_date:date,mode:'new',name,address:address||null};
+      }else if(selection){
+        if(!state.venues.some(v=>v.id===selection)){status.textContent='구장 목록을 새로 조회한 후 선택하세요.';return;}
+        payload={match_date:date,mode:'existing',venue_id:selection};
+      }
+      const epoch=authEpoch,generation=writeGeneration;
+      let lockForReload=false;
+      exclusiveBusy=true;shell.inert=true;btn.disabled=true;status.textContent='저장 중...';
+      try{
+        await writeQueue;
+        if(epoch!==authEpoch||!isSupabaseConnected)return;
+        if(generation!==writeGeneration||syncFailed){status.textContent='이전 저장 오류가 있습니다. 창을 닫고 새로고침 후 다시 시도하세요.';return;}
+        const savedRevision=await guardedMutation('venue_save',payload,epoch);
+        if(epoch!==authEpoch)return;
+        closeVenueDialog();
+        try{
+          await pullAllFromSupabase(epoch);
+          if(epoch!==authEpoch)return;
+          // 경기 등록 창 위에서 설정했을 때 조회 도중 다른 운영진이 변경하면
+          // 옛 경기 편집값을 새 revision으로 저장하지 못하도록 한다.
+          if(currentRevision!==savedRevision&&!el('matchModal').classList.contains('hidden')){
+            closeMatchModal();
+            showToast('구장은 저장되었습니다. 다른 변경이 확인되어 경기 등록 창을 닫았습니다. 다시 열어주세요.','warn');
+          }else showToast('경기일 구장이 저장되었습니다.','success');
+        }catch{
+          if(epoch!==authEpoch)return;
+          lockForReload=true;syncFailed=true;currentRevision=null;updateDbStatusUI();
+          alert('구장은 저장되었으나 최신 데이터 조회에 실패했습니다. 새로고침 후 이용하세요.');
+        }
+      }catch(err){
+        if(epoch===authEpoch)await recoverSaveFailure(err,epoch);
+      }finally{
+        if(epoch===authEpoch){exclusiveBusy=lockForReload;shell.inert=lockForReload||!isSupabaseConnected;btn.disabled=false;}
+      }
+    }
+
     function renderAttendanceMatrix() {
       const dates = Array.from(new Set(state.attendanceLogs.filter(l => isInSeason(l.matchDate)).map(l => l.matchDate))).sort();
       const head = document.getElementById('attendanceTableHead');
       const body = document.getElementById('attendanceTableBody');
-      head.innerHTML = `<tr class="border-b border-slate-800 text-slate-400"><th class="py-2 px-2">이름</th>${dates.map(d => `<th class="py-2 px-2 text-center whitespace-nowrap"><div class="flex flex-col items-center gap-1"><span title="${escapeHtml(d)}">${escapeHtml(d.slice(5))}</span><button type="button" data-delete-att-date="${escapeHtml(d)}" aria-label="${escapeHtml(d)} 출석 날짜 삭제" title="${escapeHtml(d)} 출석 날짜 삭제" class="px-1.5 py-1 rounded text-[10px] text-rose-300 bg-rose-600/10 hover:bg-rose-600/30">삭제</button></div></th>`).join('')}<th class="py-2 px-2 text-center">출석률</th></tr>`;
+      head.innerHTML = `<tr class="border-b border-slate-800 text-slate-400"><th class="py-2 px-2">이름</th>${dates.map(d => `<th class="py-2 px-2 text-center whitespace-nowrap"><div class="flex flex-col items-center gap-1"><span title="${escapeHtml(d)}">${escapeHtml(d.slice(5))}</span><button type="button" data-venue-date="${escapeHtml(d)}" title="구장 설정" class="max-w-[104px] truncate text-[10px] text-sky-300">${escapeHtml(getVenueForDate(d)?.name||'구장 미지정')}</button><button type="button" data-delete-att-date="${escapeHtml(d)}" aria-label="${escapeHtml(d)} 출석 날짜 삭제" title="${escapeHtml(d)} 출석 날짜 삭제" class="px-1.5 py-1 rounded text-[10px] text-rose-300 bg-rose-600/10 hover:bg-rose-600/30">삭제</button></div></th>`).join('')}<th class="py-2 px-2 text-center">출석률</th></tr>`;
       body.innerHTML = getMemberPlayers().map(p => {
         let attended = 0;
         const cells = dates.map(d => {
@@ -3649,6 +3908,7 @@
           <div>
             <div class="font-bold text-white">vs ${escapeHtml(m.opponent)} <span class="text-emerald-400 font-mono ml-1">${escapeHtml(m.ourScore)}:${escapeHtml(m.oppScore)}</span></div>
             <div class="text-[10px] text-slate-400">${escapeHtml(m.matchDate)}${escapeHtml(m.notes ? ' · ' + m.notes : '')}</div>
+            <button type="button" data-venue-date="${escapeHtml(m.matchDate)}" class="mt-1 text-[11px] text-sky-300 text-left break-words">구장: ${escapeHtml(getVenueForDate(m.matchDate)?.name||'미지정')}</button>
             <div class="mt-1 text-[11px] ${formationUsage.byMatch.has(m.id)?'text-emerald-300':'text-slate-400'}">포메이션: ${escapeHtml(formatFormationGroups(formationUsage.byMatch.get(m.id))||'출전 연결 없음')}</div>
           </div>
           <div class="flex gap-1">
@@ -4955,6 +5215,9 @@
       applyRoleUI();
       renderSeasonSelect();
       renderTodayOpponents();
+      renderTodayVenue();
+      renderMatchVenueLabel();
+      renderVenueStats();
       renderPitch();
       renderRoster();
       renderMemberList();
@@ -5251,6 +5514,7 @@
       document.getElementById('matchOppScoreInput').value = ex ? ex.oppScore : 0;
       document.getElementById('matchNotesInput').value = ex ? (ex.notes || '') : '';
       renderMatchTodayOpponentSelect();
+      renderMatchVenueLabel();
       const m = document.getElementById('matchModal'); m.classList.remove('hidden'); m.classList.add('flex');
     }
     function closeMatchModal() { const m = document.getElementById('matchModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
@@ -5283,7 +5547,8 @@
       document.getElementById('quarterRecordsView').classList.toggle('hidden', tab !== 'quarters');
       document.getElementById('membersView').classList.toggle('hidden',tab!=='members');
       const map = { tactics: 'navTacticsBtn', attendance: 'navAttendanceBtn', matches: 'navMatchesBtn', winrates:'navWinRatesBtn', records: 'navPlayerRecordsBtn', quarters:'navQuarterRecordsBtn', members:'navMembersBtn' };
-      if (tab === 'tactics' || tab === 'matches') renderTodayOpponents();
+      if (tab === 'tactics' || tab === 'matches') { renderTodayOpponents(); renderTodayVenue(); }
+      if (tab === 'attendance') renderVenueStats();
       if (tab === 'winrates') renderWinRates();
       if (tab === 'quarters') renderQuarterRecords();
       if (tab === 'records') renderPlayerRecords();
@@ -5467,7 +5732,8 @@
         const btn = e.target.closest('button[data-remove-opponent]');
         if (btn) changeTodayOpponent(btn.dataset.removeOpponent, true);
       });
-      document.getElementById('matchDateInput').addEventListener('change', renderMatchTodayOpponentSelect);
+      document.getElementById('matchDateInput').addEventListener('change',()=>{renderMatchTodayOpponentSelect();renderMatchVenueLabel();});
+      document.getElementById('editMatchVenueBtn').addEventListener('click',()=>openVenueDialog(document.getElementById('matchDateInput').value||getTodayISO()));
       document.getElementById('matchTodayOpponentSelect').addEventListener('change', e => {
         const name = e.target.value;
         if (document.getElementById('matchDateInput').value === getTodayISO() && getTodayOpponents().includes(name)) {
@@ -5486,6 +5752,7 @@
         if (lastOpponentDate === today) return;
         lastOpponentDate = today;
         renderTodayOpponents();
+        renderTodayVenue();
       };
       document.addEventListener('visibilitychange', refreshTodayOpponentDate);
       setInterval(refreshTodayOpponentDate, 30000);
@@ -5639,6 +5906,19 @@
       document.getElementById('setAllyGkBtn').addEventListener('click',()=>{assignAllyGK();closeGkPickerModal();});
       document.getElementById('clearGkBtn').addEventListener('click', () => { assignManualGK(null); closeGkPickerModal(); });
 
+      document.getElementById('openTodayVenueBtn').addEventListener('click',()=>openVenueDialog(getTodayISO()));
+      document.getElementById('openAttendanceVenueBtn').addEventListener('click',()=>openVenueDialog(document.getElementById('attendanceDateInput').value||getTodayISO()));
+      document.getElementById('openMatchVenueBtn').addEventListener('click',()=>openVenueDialog(getSeasonDefaultDate()));
+      document.getElementById('closeVenueBtn').addEventListener('click',()=>{if(!exclusiveBusy)closeVenueDialog();});
+      document.getElementById('cancelVenueBtn').addEventListener('click',()=>{if(!exclusiveBusy)closeVenueDialog();});
+      document.getElementById('venueDialog').addEventListener('cancel',e=>{e.preventDefault();if(!exclusiveBusy)closeVenueDialog();});
+      document.getElementById('venueDateInput').addEventListener('change',renderVenueSelection);
+      document.getElementById('venueSelect').addEventListener('change',updateVenueFields);
+      document.getElementById('venueForm').addEventListener('submit',saveVenueDay);
+      document.getElementById('venueSortSelect').addEventListener('change',renderVenueStats);
+      document.getElementById('venueDatesList').addEventListener('click',e=>{
+        const btn=e.target.closest('button[data-venue-date]');if(btn)openVenueDialog(btn.dataset.venueDate);
+      });
       document.getElementById('addAttendanceDateBtn').addEventListener('click', () => {
         const d = document.getElementById('attendanceDateInput').value; if (!d) return;
         getMemberPlayers().forEach(p => { if (!state.attendanceLogs.some(l => l.matchDate === d && l.playerId === p.id)) setAttendanceForDate(p.id, d, false); });
@@ -5648,6 +5928,8 @@
         await deleteAttendanceDate(document.getElementById('attendanceDateInput').value);
       });
       document.getElementById('attendanceTableHead').addEventListener('click', async e => {
+        const venueBtn=e.target.closest('button[data-venue-date]');
+        if(venueBtn){openVenueDialog(venueBtn.dataset.venueDate);return;}
         const btn = e.target.closest('button[data-delete-att-date]');
         if (!btn) return;
         const d = btn.dataset.deleteAttDate;
@@ -5713,6 +5995,8 @@
         }
       });
       document.getElementById('matchesListContainer').addEventListener('click', async e => {
+        const venueBtn=e.target.closest('button[data-venue-date]');
+        if(venueBtn){openVenueDialog(venueBtn.dataset.venueDate);return;}
         const btn = e.target.closest('button[data-match-action]'); if (!btn) return;
         const { matchAction, id } = btn.dataset;
         if (matchAction === 'link-appearances') openAppearanceLink(id);
